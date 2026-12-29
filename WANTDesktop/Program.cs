@@ -27,6 +27,8 @@ internal static class Program
                 ServerCertificateTrust.SelfTest();
                 if (MainWindow.ApiAddress("/api/me") != "api.php?route=%2Fapi%2Fme")
                     throw new InvalidOperationException("API URL mismatch");
+                if (MainWindow.ApiAddress("/api/records?category=houses&house_type=rublevka") != "api.php?route=%2Fapi%2Frecords&category=houses&house_type=rublevka")
+                    throw new InvalidOperationException("House API query mismatch");
                 try { MainWindow.ApiAddress("https://example.com/"); throw new InvalidOperationException("Bad URL accepted"); }
                 catch (ArgumentException) { }
                 Environment.ExitCode = 0;
@@ -66,9 +68,9 @@ internal static class Program
 internal sealed class MainWindow : Form
 {
     const string Origin = "https://want-tools.site";
-    const string LocalOrigin = "https://want-123.internal";
+    const string LocalOrigin = "https://want-124.internal";
     static readonly Regex Route = new(@"^/api/(?:me|health|login|register|logout|password|audit|users(?:/[1-9][0-9]{0,17})?|records(?:/[1-9][0-9]{0,17}(?:/receipt)?)?)$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
-    static readonly string[] Assets = { "index.html", "assets-121/app.css", "assets-121/app.js", "assets-121/icons.svg", "assets-121/logo.webp", "assets-121/favicon.ico", "assets-121/custom-cars.webp", "assets-121/custom-houses.webp", "assets-121/custom-sets.webp", "assets-121/custom-weapons.webp", "assets-121/custom-cases.webp", "assets-121/custom-users.webp", "assets-121/custom-audit.webp", "assets-121/custom-empty.webp" };
+    static readonly string[] Assets = { "index.html", "assets-121/app.css", "assets-121/app.js", "assets-121/icons.svg", "assets-121/logo.webp", "assets-121/favicon.ico", "assets-121/custom-cars.webp", "assets-121/custom-houses.webp", "assets-121/custom-sets.webp", "assets-121/custom-weapons.webp", "assets-121/custom-cases.webp", "assets-121/custom-users.webp", "assets-121/custom-audit.webp", "assets-121/custom-empty.webp", "assets-121/custom-player.webp", "assets-121/custom-group.webp" };
     readonly WebView2 view = new() { Dock = DockStyle.Fill };
     readonly HttpClient http = new(ServerCertificateTrust.CreateHandler()) { BaseAddress = new Uri(Origin + "/"), Timeout = TimeSpan.FromSeconds(55), MaxResponseContentBufferSize = 20 * 1024 * 1024 };
     readonly Label loading = new() { Dock = DockStyle.Fill, Text = "WANT\nЗагрузка рабочего интерфейса…", TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Arial", 15), ForeColor = Color.Gainsboro, BackColor = Color.FromArgb(20, 22, 24) };
@@ -77,7 +79,7 @@ internal sealed class MainWindow : Form
 
     public MainWindow()
     {
-        Text = "WANT 1.2.3 — Noosfera Tool";
+        Text = "WANT 1.2.4 — Noosfera Tool";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(920, 640);
         Size = new Size(1450, 900);
@@ -107,7 +109,7 @@ internal sealed class MainWindow : Form
         {
             ValidateEmbeddedAssets();
             string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Noosfera", "WANT");
-            string ui = Path.Combine(root, "ui-1.2.3");
+            string ui = Path.Combine(root, "ui-1.2.4");
             Directory.CreateDirectory(ui);
             var asm = Assembly.GetExecutingAssembly();
             foreach (var path in Assets)
@@ -129,7 +131,7 @@ internal sealed class MainWindow : Form
             web.Settings.IsStatusBarEnabled = false;
             web.Settings.AreBrowserAcceleratorKeysEnabled = false;
             web.Settings.IsWebMessageEnabled = true;
-            web.SetVirtualHostNameToFolderMapping("want-123.internal", ui, CoreWebView2HostResourceAccessKind.DenyCors);
+            web.SetVirtualHostNameToFolderMapping("want-124.internal", ui, CoreWebView2HostResourceAccessKind.DenyCors);
             web.NavigationStarting += (_, e) =>
             {
                 if (!AllowedLocal(e.Uri)) e.Cancel = true;
@@ -157,7 +159,7 @@ internal sealed class MainWindow : Form
     static bool AllowedLocal(string value)
     {
         return Uri.TryCreate(value, UriKind.Absolute, out var u) &&
-               u.Scheme == "https" && u.Host == "want-123.internal" && u.IsDefaultPort && u.UserInfo.Length == 0 &&
+               u.Scheme == "https" && u.Host == "want-124.internal" && u.IsDefaultPort && u.UserInfo.Length == 0 &&
                u.AbsolutePath == "/index.html" && u.Query.Length == 0;
     }
 
@@ -171,7 +173,7 @@ internal sealed class MainWindow : Form
         // Only known list parameters are accepted. This forbids duplicate route parameters.
         if (query != "")
         {
-            var allowed = new HashSet<string>(StringComparer.Ordinal) { "category", "subject", "q", "page" };
+            var allowed = new HashSet<string>(StringComparer.Ordinal) { "category", "subject", "house_type", "q", "page" };
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (string pair in query.Split('&'))
             {

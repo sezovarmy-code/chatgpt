@@ -5,3 +5,19 @@
 /* Supplied Noosfera artwork: preserve original image colors; lighten blends only its near-black background into the existing dark panel. */
 .custom-icon{object-fit:contain;mix-blend-mode:lighten;user-select:none;pointer-events:none;flex:none}
 .nav:has(.custom-icon){gap:7px}.nav .custom-icon{width:30px;height:30px;opacity:1}.category-emblem .custom-icon{width:43px;height:43px}.dialog-heading .category-emblem .custom-icon{width:36px;height:36px}.empty>.custom-icon{width:76px;height:76px;margin-bottom:0}
+
+/* WANT 1.2.4 — text brand, house subcategories, restrained row payment indicators. */
+.text-brand{padding:9px 10px 28px}.text-brand strong{font-size:21px;letter-spacing:.8px;font-weight:800;white-space:nowrap;line-height:1.15}.text-brand small{display:block;font-weight:400;font-size:10px;letter-spacing:1.6px;margin-top:5px}
+.house-filters{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:12px}
+.house-filters button{border:1px solid var(--line-light);border-radius:5px;background:#1b1f23;color:#b8c0c6;padding:8px 11px;font-size:12px;cursor:pointer}
+.house-filters button.selected{background:#302c25;border-color:#514637;color:var(--accent);font-weight:600}.house-filters button:hover:not(:disabled){background:#262a2e}
+.house-filters button:disabled{opacity:.5;cursor:not-allowed}
+.type-switch.player-only{grid-template-columns:1fr}
+.type-switch .custom-icon{width:30px;height:30px}.recipient-icon .custom-icon{width:28px;height:28px}
+.purchase-cell{min-width:105px;max-width:230px;overflow-wrap:anywhere}.purchase-cell small{display:block;color:var(--muted);font-size:11px;margin-top:3px}
+#recordBody tr.record-active{background:#1b2b23}#recordBody tr.record-expired{background:#342023}
+#recordBody tr.record-active:hover{background:#20382b}#recordBody tr.record-expired:hover{background:#41272a}
+#recordBody tr.record-active td:first-child{box-shadow:inset 3px 0 #35d06a}
+#recordBody tr.record-expired td:first-child{box-shadow:inset 3px 0 #ed525b}
+#recordBody .paid-end{font-weight:600}#recordBody tr.record-active .paid-end{color:#71df91}#recordBody tr.record-expired .paid-end{color:#ff858c}
+.record-legacy{color:#e0b26c!important}.record-notice{margin:0 0 8px;color:#d9b677;font-size:12px}
