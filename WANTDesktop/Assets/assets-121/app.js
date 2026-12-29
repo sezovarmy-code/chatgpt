@@ -2,7 +2,8 @@
 const $=id=>document.getElementById(id);
 const show=(id,yes=true)=>$(id).classList.toggle("hidden",!yes);
 const el=(tag,text,cls)=>{let n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
-const icon=name=>{const s=document.createElementNS("http://www.w3.org/2000/svg","svg");s.setAttribute("class","icon");s.setAttribute("width","18");s.setAttribute("height","18");s.setAttribute("fill","none");s.setAttribute("stroke","currentColor");s.setAttribute("stroke-width","1.7");s.setAttribute("aria-hidden","true");const u=document.createElementNS("http://www.w3.org/2000/svg","use");u.setAttribute("href","assets-121/icons.svg#"+name);s.append(u);return s};
+const customIcons=new Set(["cars","houses","sets","weapons","cases","users","audit","empty"]);
+const icon=name=>{if(customIcons.has(name)){const img=document.createElement("img");img.className="icon custom-icon";img.src="assets-121/custom-"+name+".webp";img.width=30;img.height=30;img.alt="";img.setAttribute("aria-hidden","true");img.draggable=false;return img}const s=document.createElementNS("http://www.w3.org/2000/svg","svg");s.setAttribute("class","icon");s.setAttribute("width","18");s.setAttribute("height","18");s.setAttribute("fill","none");s.setAttribute("stroke","currentColor");s.setAttribute("stroke-width","1.7");s.setAttribute("aria-hidden","true");const u=document.createElementNS("http://www.w3.org/2000/svg","use");u.setAttribute("href","assets-121/icons.svg#"+name);s.append(u);return s};
 const msg=(id,text="",ok=false)=>{$(id).textContent=text;$(id).classList.toggle("success",ok)};
 const statusNames={active:"Активен",pending:"Ожидает",disabled:"Отключён"};
 const actionNames={login:"Вход в систему",password_change:"Смена пароля",record_create:"Добавление записи",record_update:"Редактирование",record_delete:"Удаление записи",receipt_download:"Скачивание чека",access_update:"Изменение доступа"};

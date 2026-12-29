@@ -14,6 +14,7 @@ const fs=require('fs');const path=require('path');const root=path.resolve('WANTD
    else if(api==='/api/me')response={user:{id:1,nickname:'Север',role,role_name:roles[role]},financial:role>=6,manage_users:role>=7,categories:[{id:'cars',name:'Машины'},{id:'houses',name:'Дома'},...(role>=6?[{id:'sets',name:'Донат-сеты'},{id:'weapons',name:'Оружие'},{id:'cases',name:'Защитные кейсы'}]:[])],roles};
    else if(api==='/api/records')response={total:0,per_page:50,records:[]};
    else if(api==='/api/users')response={users:[]};
+   else if(api==='/api/audit')response={items:[],events:[],logs:[]};
    else response={ok:true};
    return r.fulfill({json:response});
   }
@@ -29,8 +30,21 @@ const fs=require('fs');const path=require('path');const root=path.resolve('WANTD
  const color=await p.locator('#addBtn .icon').evaluate(x=>({stroke:getComputedStyle(x).stroke,fill:getComputedStyle(x).fill}));
  if(color.fill!=='none')throw Error('SVG fill incorrect');
  const headers=await p.locator('#recordHead').innerText();if(!headers.includes('Скидка, %')||headers.includes('Скидка, ₽'))throw Error(headers);
+ const expectIcon=async(sel,name)=>{
+  const loc=p.locator(sel);await loc.waitFor({state:'visible'});
+  await loc.evaluate(async(img)=>{await img.decode()});
+  const data=await loc.evaluate(img=>({src:img.getAttribute('src'),width:img.naturalWidth,height:img.naturalHeight}));
+  if(data.src!=='assets-121/custom-'+name+'.webp'||data.width!==100||data.height!==100)throw Error('Wrong supplied image '+name+' '+JSON.stringify(data));
+ };
+ for(const name of ['cars','houses','sets','weapons','cases']){
+  await expectIcon('[data-category="'+name+'"] img',name);
+  await p.locator('[data-category="'+name+'"]').click();await expectIcon('#pageIcon img',name);
+ }
+ await expectIcon('#usersNav img','users');await p.locator('#usersNav').click();await expectIcon('#pageIcon img','users');
+ await expectIcon('#auditNav img','audit');await p.locator('#auditNav').click();await expectIcon('#pageIcon img','audit');
+ await p.locator('[data-category="cars"]').click();await expectIcon('#emptyList img','empty');
  await p.screenshot({path:'want121_owner.png'});
- await p.locator('#addBtn').click();await p.locator('label').filter({has:p.locator('input[value=group]')}).click();
+ await p.locator('#addBtn').click();await expectIcon('#dialogIcon img','cars');await p.locator('label').filter({has:p.locator('input[value=group]')}).click();
  if(await p.locator('#playerFields').isVisible())throw Error('Group fields visible');
  await p.locator('[name=amount]').fill('3500');await p.locator('[name=discount_percent]').fill('20');
  const total=await p.locator('#payablePreview').innerText();if(!total.includes('2')||!total.includes('800'))throw Error(total);
