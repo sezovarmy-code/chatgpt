@@ -6,28 +6,25 @@ on:
 permissions:
   contents: read
 jobs:
-  runtime:
+  portable-php:
     runs-on: ubuntu-latest
     steps:
-      - name: Export preinstalled PHP CLI without project files
+      - name: Gather runtime and matching dynamic linker
         shell: bash
         run: |
-          set -euo pipefail
-          mkdir -p phpqa/lib phpqa/ext
-          phpbin="$(readlink -f "$(command -v php)")"
-          cp -L "$phpbin" phpqa/php
-          ldd "$phpbin" | awk '/=> \/.*\.so/ {print $3}' | while read -r lib; do
-            case "$(basename "$lib")" in libc.so.*|libpthread.so.*|libdl.so.*|librt.so.*|libm.so.*|ld-linux*|libresolv.so.*|libutil.so.*) continue;; esac
-            cp -L "$lib" phpqa/lib/
-          done
-          ext="$(php -r 'echo ini_get("extension_dir");')"
-          for name in pdo mysqlnd pdo_mysql; do
-            if [ -f "$ext/$name.so" ]; then cp -L "$ext/$name.so" phpqa/ext/; fi
-          done
-          LD_LIBRARY_PATH="$PWD/phpqa/lib" phpqa/php -n -v
-          tar -czf phpqa.tar.gz -C phpqa .
+          set -eux
+          mkdir -p qa/lib qa/ext
+          cp "$(command -v php)" qa/php
+          ldd qa/php
+          ldd qa/php | awk '/=> \/.*\.so/ {print $3} /\/ld-linux/ {print $1}' | sort -u | while read -r lib; do cp -L "$lib" qa/lib/; done
+          loader=$(ldd qa/php | awk '/\/ld-linux/ {print $1; exit}')
+          cp -L "$loader" qa/ld-linux
+          ext=$(php -r 'echo ini_get("extension_dir");')
+          for module in pdo mysqlnd pdo_mysql; do if [ -f "$ext/$module.so" ]; then cp "$ext/$module.so" qa/ext/; ldd "$ext/$module.so" | awk '/=> \/.*\.so/ {print $3}' | while read -r lib; do cp -L "$lib" qa/lib/; done; fi; done
+          qa/ld-linux --library-path qa/lib qa/php -n -v
+          tar -czf phpqa.tar.gz -C qa .
       - uses: actions/upload-artifact@v4
         with:
-          name: php-qa-runtime-124
+          name: php-qa-runtime-125
           path: phpqa.tar.gz
           retention-days: 1
