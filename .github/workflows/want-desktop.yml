@@ -29,9 +29,16 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "WANT self-test failed: $($p.ExitCode)" }
           Get-ChildItem out | Format-Table Name,Length
           Get-FileHash out/WANT.exe -Algorithm SHA256
+      - name: Live HTTPS probe (no credentials)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath (Resolve-Path 'out/WANT.exe') -ArgumentList '--connection-test' -Wait -PassThru
+          Get-Content (Join-Path $env:TEMP 'WANT-connection-test.txt')
+          exit $p.ExitCode
       - uses: actions/upload-artifact@v4
         with:
-          name: WANT-v1.2.1-win-x64
+          name: WANT-v1.2.2-win-x64
           path: out/*
           retention-days: 7
   ui:
@@ -52,6 +59,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: WANT-v1.2.1-ui-preview
+          name: WANT-v1.2.2-ui-preview
           path: want121_*.png
           retention-days: 7

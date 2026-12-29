@@ -1,5 +1,8 @@
 using System.Net;
 using System.Net.Http;
+using System.Net.Security;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
@@ -21,6 +24,7 @@ internal static class Program
             try
             {
                 MainWindow.ValidateEmbeddedAssets();
+                ServerCertificateTrust.SelfTest();
                 if (MainWindow.ApiAddress("/api/me") != "api.php?route=%2Fapi%2Fme")
                     throw new InvalidOperationException("API URL mismatch");
                 try { MainWindow.ApiAddress("https://example.com/"); throw new InvalidOperationException("Bad URL accepted"); }
@@ -30,6 +34,31 @@ internal static class Program
             catch { Environment.ExitCode = 1; }
             return;
         }
+        if (args.Contains("--connection-test"))
+        {
+            // Diagnostics on a fresh Windows runner, no account or password.
+            string report = Path.Combine(Path.GetTempPath(), "WANT-connection-test.txt");
+            try
+            {
+                using var client = new HttpClient(ServerCertificateTrust.CreateHandler()) { Timeout = TimeSpan.FromSeconds(20) };
+                using var res = client.GetAsync("https://want-tools.site/api.php?route=%2Fapi%2Fhealth").GetAwaiter().GetResult();
+                string version = "unknown";
+                try
+                {
+                    using var data = JsonDocument.Parse(res.Content.ReadAsStringAsync().GetAwaiter().GetResult());
+                    if (data.RootElement.TryGetProperty("version", out var v)) version = v.GetString() ?? "unknown";
+                }
+                catch (JsonException) { }
+                File.WriteAllText(report, "HTTPS connected; HTTP " + (int)res.StatusCode + "; API version " + version);
+                Environment.ExitCode = res.IsSuccessStatusCode ? 0 : 1;
+            }
+            catch (Exception ex)
+            {
+                File.WriteAllText(report, "Endpoint unavailable: " + ex.GetType().Name + (ex is HttpRequestException hre ? " / " + hre.HttpRequestError : ""));
+                Environment.ExitCode = 1;
+            }
+            return;
+        }
         Application.Run(new MainWindow());
     }
 }
@@ -37,24 +66,18 @@ internal static class Program
 internal sealed class MainWindow : Form
 {
     const string Origin = "https://want-tools.site";
-    const string LocalOrigin = "https://want-121.internal";
+    const string LocalOrigin = "https://want-122.internal";
     static readonly Regex Route = new(@"^/api/(?:me|health|login|register|logout|password|audit|users(?:/[1-9][0-9]{0,17})?|records(?:/[1-9][0-9]{0,17}(?:/receipt)?)?)$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
     static readonly string[] Assets = { "index.html", "assets-121/app.css", "assets-121/app.js", "assets-121/icons.svg", "assets-121/logo.webp", "assets-121/favicon.ico" };
     readonly WebView2 view = new() { Dock = DockStyle.Fill };
-    readonly HttpClient http = new(new HttpClientHandler
-    {
-        UseCookies = true,
-        CookieContainer = new CookieContainer(),
-        AllowAutoRedirect = false,
-        AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
-    }) { BaseAddress = new Uri(Origin + "/"), Timeout = TimeSpan.FromSeconds(55), MaxResponseContentBufferSize = 20 * 1024 * 1024 };
+    readonly HttpClient http = new(ServerCertificateTrust.CreateHandler()) { BaseAddress = new Uri(Origin + "/"), Timeout = TimeSpan.FromSeconds(55), MaxResponseContentBufferSize = 20 * 1024 * 1024 };
     readonly Label loading = new() { Dock = DockStyle.Fill, Text = "WANT\nЗагрузка рабочего интерфейса…", TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Arial", 15), ForeColor = Color.Gainsboro, BackColor = Color.FromArgb(20, 22, 24) };
     bool saving;
     bool closed;
 
     public MainWindow()
     {
-        Text = "WANT — Noosfera Tool";
+        Text = "WANT 1.2.2 — Noosfera Tool";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(920, 640);
         Size = new Size(1450, 900);
@@ -84,7 +107,7 @@ internal sealed class MainWindow : Form
         {
             ValidateEmbeddedAssets();
             string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Noosfera", "WANT");
-            string ui = Path.Combine(root, "ui-1.2.1");
+            string ui = Path.Combine(root, "ui-1.2.2");
             Directory.CreateDirectory(ui);
             var asm = Assembly.GetExecutingAssembly();
             foreach (var path in Assets)
@@ -106,7 +129,7 @@ internal sealed class MainWindow : Form
             web.Settings.IsStatusBarEnabled = false;
             web.Settings.AreBrowserAcceleratorKeysEnabled = false;
             web.Settings.IsWebMessageEnabled = true;
-            web.SetVirtualHostNameToFolderMapping("want-121.internal", ui, CoreWebView2HostResourceAccessKind.DenyCors);
+            web.SetVirtualHostNameToFolderMapping("want-122.internal", ui, CoreWebView2HostResourceAccessKind.DenyCors);
             web.NavigationStarting += (_, e) =>
             {
                 if (!AllowedLocal(e.Uri)) e.Cancel = true;
@@ -134,7 +157,7 @@ internal sealed class MainWindow : Form
     static bool AllowedLocal(string value)
     {
         return Uri.TryCreate(value, UriKind.Absolute, out var u) &&
-               u.Scheme == "https" && u.Host == "want-121.internal" && u.IsDefaultPort && u.UserInfo.Length == 0 &&
+               u.Scheme == "https" && u.Host == "want-122.internal" && u.IsDefaultPort && u.UserInfo.Length == 0 &&
                u.AbsolutePath == "/index.html" && u.Query.Length == 0;
     }
 
@@ -246,7 +269,7 @@ internal sealed class MainWindow : Form
             string reason = ex.HttpRequestError switch
             {
                 HttpRequestError.NameResolutionError => "DNS: адрес want-tools.site не найден. Проверьте домен и DNS-записи.",
-                HttpRequestError.SecureConnectionError => "TLS: сертификат want-tools.site не прошёл проверку Windows. Выпустите действующий SSL-сертификат на хостинге и проверьте дату и время ПК.",
+                HttpRequestError.SecureConnectionError => "TLS: не удалось установить защищённое соединение с want-tools.site. Если сертификат хостинга менялся, проверьте сохранённый отпечаток в %LOCALAPPDATA%\\Noosfera\\WANT\\want-tools.site.cert.sha256.",
                 HttpRequestError.ConnectionError => "Подключение к want-tools.site:443 не установлено. Проверьте доступность хостинга и HTTPS.",
                 HttpRequestError.ProxyTunnelError => "Прокси не пропускает подключение к серверу. Проверьте VPN и настройки прокси.",
                 _ => "Ошибка связи с want-tools.site (" + ex.HttpRequestError + "). Проверьте доступность HTTPS."
