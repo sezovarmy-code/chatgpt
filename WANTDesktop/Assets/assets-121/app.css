@@ -51,3 +51,21 @@
 .island-close:hover{color:#fff;background:#363a3e}.island-close .icon{width:17px;height:17px}
 @keyframes island-in{from{opacity:0;transform:translate(-50%,-10px)}to{opacity:1;transform:translate(-50%,0)}}
 @media(prefers-reduced-motion:reduce){.overdue-island{animation:none}}
+
+/* 1.2.7 — centered, flat authentication layout matching the supplied mockup. */
+.auth{display:grid;grid-template-columns:1fr;place-items:center;min-height:100vh;padding:48px 24px;background:#242528}
+.auth-form{width:min(424px,100%);text-align:center;align-self:center}
+.auth-logo{display:block;width:52px;height:52px;object-fit:contain;margin:0 auto 18px;border-radius:8px}
+.auth-form h1{font-size:clamp(28px,4vw,36px);line-height:1.15;font-weight:700;letter-spacing:-.7px;color:#fafafa}
+#authHint{color:#999a9d;font-size:15px;margin-top:3px}
+.auth-form form{display:grid;gap:17px;margin-top:33px;text-align:left}
+.auth-form label{color:#dadbde;gap:7px;font-size:13px;font-weight:600}
+.auth-form input{height:47px;border-radius:7px;background:#1d1e21;border-color:#393c40;padding:12px 14px;font-size:15px}
+.auth-form input:focus{border-color:var(--accent)}
+.auth-form .primary{height:53px;margin-top:11px;border:0;border-radius:10px;background:#c5ab7d;color:#fff;font-size:16px;font-weight:700}
+.auth-form .primary:hover{background:#d0b88e}
+.auth-switch{margin-top:5px}
+.auth-switch button,.auth-form .connection-check{font-size:15px;border:0;padding:4px;background:transparent;color:#f4f4f4}
+.auth-switch span,.auth-form .connection-check{color:var(--accent)}
+.auth-switch button:hover span{text-decoration:underline}
+.auth-form .connection-check{margin:8px 0 0;font-size:12px}

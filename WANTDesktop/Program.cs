@@ -68,7 +68,7 @@ internal static class Program
 internal sealed class MainWindow : Form
 {
     const string Origin = "https://want-tools.site";
-    const string LocalOrigin = "https://want-126.internal";
+    const string LocalOrigin = "https://want-127.internal";
     static readonly Regex Route = new(@"^/api/(?:me|health|login|register|logout|password|audit|users(?:/[1-9][0-9]{0,17})?|records(?:/[1-9][0-9]{0,17}(?:/receipt)?)?)$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
     static readonly string[] Assets = { "index.html", "assets-121/app.css", "assets-121/app.js", "assets-121/icons.svg", "assets-121/logo.webp", "assets-121/favicon.ico", "assets-121/custom-cars.webp", "assets-121/custom-houses.webp", "assets-121/custom-sets.webp", "assets-121/custom-weapons.webp", "assets-121/custom-cases.webp", "assets-121/custom-users.webp", "assets-121/custom-audit.webp", "assets-121/custom-empty.webp", "assets-121/custom-player.webp", "assets-121/custom-group.webp", "assets-121/custom-overdue.webp", "assets-121/record-created.mp3", "assets-121/overdue-alert.mp3" };
     readonly WebView2 view = new() { Dock = DockStyle.Fill };
@@ -79,7 +79,7 @@ internal sealed class MainWindow : Form
 
     public MainWindow()
     {
-        Text = "WANT 1.2.6 — Noosfera Tool";
+        Text = "WANT 1.2.7 — Noosfera Tool";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(920, 640);
         Size = new Size(1450, 900);
@@ -109,7 +109,7 @@ internal sealed class MainWindow : Form
         {
             ValidateEmbeddedAssets();
             string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Noosfera", "WANT");
-            string ui = Path.Combine(root, "ui-1.2.6");
+            string ui = Path.Combine(root, "ui-1.2.7");
             Directory.CreateDirectory(ui);
             var asm = Assembly.GetExecutingAssembly();
             foreach (var path in Assets)
@@ -131,7 +131,7 @@ internal sealed class MainWindow : Form
             web.Settings.IsStatusBarEnabled = false;
             web.Settings.AreBrowserAcceleratorKeysEnabled = false;
             web.Settings.IsWebMessageEnabled = true;
-            web.SetVirtualHostNameToFolderMapping("want-126.internal", ui, CoreWebView2HostResourceAccessKind.DenyCors);
+            web.SetVirtualHostNameToFolderMapping("want-127.internal", ui, CoreWebView2HostResourceAccessKind.DenyCors);
             web.NavigationStarting += (_, e) =>
             {
                 if (!AllowedLocal(e.Uri)) e.Cancel = true;
@@ -159,7 +159,7 @@ internal sealed class MainWindow : Form
     static bool AllowedLocal(string value)
     {
         return Uri.TryCreate(value, UriKind.Absolute, out var u) &&
-               u.Scheme == "https" && u.Host == "want-126.internal" && u.IsDefaultPort && u.UserInfo.Length == 0 &&
+               u.Scheme == "https" && u.Host == "want-127.internal" && u.IsDefaultPort && u.UserInfo.Length == 0 &&
                u.AbsolutePath == "/index.html" && u.Query.Length == 0;
     }
 

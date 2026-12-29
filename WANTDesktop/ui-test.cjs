@@ -4,7 +4,7 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
 (async()=>{
  const b=await chromium.launch({channel:'msedge',headless:true,args:['--no-sandbox','--autoplay-policy=no-user-gesture-required']});
  const p=await b.newPage({viewport:{width:1600,height:900}});
- let role=7,recordSchema=4,submitted,failCreate=false,failed=[],errors=[],requests=[];
+ let role=7,recordSchema=5,authenticated=false,submitted,failCreate=false,failed=[],errors=[],requests=[];
  const base={subject_type:'player',player_nick:'Тест',discord:'demo',steamid:'76561198000000000',paid_from:'2000-01-01',paid_to:'2099-01-01',note:'',amount:'100',discount_percent:'0',payable:'100'};
  let records=[
  {...base,id:11,category:'weapons',subject_type:'group',player_nick:'Группировка',product_name:'Учебный набор',paid_to:'2001-01-01',discord:null,steamid:null},
@@ -20,20 +20,23 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
   const u=new URL(r.request().url()),method=r.request().method();let response;
   if(u.pathname==='/api.php'){
    const api=u.searchParams.get('route');
-   if(api==='/api/health')response={status:'ok',version:'1.2.6'};
+   if(api==='/api/health')response={status:'ok',version:'1.2.7'};
+   else if(api==='/api/login'){authenticated=true;response={ok:true}}
+   else if(api==='/api/register'){response={message:'Заявка отправлена. Дождитесь подтверждения владельцем.'}}
    else if(api==='/api/me'){
+    if(!authenticated)return r.fulfill({status:401,json:{error:'Войдите'}});
     const categories=[{id:'cars',name:'Машины'},{id:'houses',name:'Дома'},...(role>=6?[{id:'sets',name:'Донат-сеты'},{id:'weapons',name:'Оружие'},{id:'cases',name:'Защитные кейсы'}]:[])],alerts={};
-    for(const c of categories){const rs=records.filter(x=>x.category===c.id);let subcategories={};for(const x of rs){const key=c.id==='houses'?(x.house_type||'unassigned'):c.id==='cases'?(x.case_type||'unassigned'):x.subject_type;if(x.paid_to<'2026-12-30')subcategories[key]=(subcategories[key]||0)+1}alerts[c.id]={overdue:rs.filter(x=>x.paid_to<'2026-12-30').length,unassigned:rs.filter(x=>(c.id==='houses'&&!x.house_type)||(c.id==='cases'&&!x.case_type)).length,subcategories}}
+    for(const c of categories){const rs=records.filter(x=>x.category===c.id);let subcategories={};for(const x of rs){const key=c.id==='cars'&&x.is_temporary?'temporary':c.id==='houses'?(x.house_type||'unassigned'):c.id==='cases'?(x.case_type||'unassigned'):x.subject_type;if(x.paid_to<'2026-12-30')subcategories[key]=(subcategories[key]||0)+1}alerts[c.id]={overdue:rs.filter(x=>x.paid_to<'2026-12-30').length,unassigned:rs.filter(x=>(c.id==='houses'&&!x.house_type)||(c.id==='cases'&&!x.case_type)).length,subcategories}}
     response={user:{id:1,nickname:'Север',role,role_name:roles[role]},financial:role>=6,manage_users:role>=7,record_schema:recordSchema,today:'2026-12-30',alerts,categories,roles};
    }
    else if(api==='/api/records' && method==='POST'){
     submitted=r.request().postDataJSON();if(failCreate)return r.fulfill({status:400,json:{error:'Тестовая ошибка'}});
-    records.push({...base,...submitted,id:99,product_name:submitted.category==='cases'?'Топаз':submitted.product_name});response={id:99};
+    records.push({...base,...submitted,is_temporary:submitted.subcategory==='temporary'?1:0,id:99,product_name:submitted.category==='cases'?'Топаз':submitted.product_name});response={id:99};
    }
    else if(api==='/api/records' && method==='GET'){
     requests.push(Object.fromEntries(u.searchParams));const cat=u.searchParams.get('category'),sub=u.searchParams.get('subject'),typ=u.searchParams.get('house_type')||u.searchParams.get('case_type'),k=cat==='houses'?'house_type':'case_type';
-    let rs=records.filter(x=>x.category===cat&&(sub==='all'||x.subject_type===sub)&&(!typ||(typ==='unassigned'?!x[k]:x[k]===typ)));
-    response={total:rs.length,per_page:50,records:rs};
+    let rs=records.filter(x=>x.category===cat&&(sub==='all'||(sub==='temporary'?!!x.is_temporary:!x.is_temporary&&x.subject_type===sub))&&(!typ||(typ==='unassigned'?!x[k]:x[k]===typ)));
+    const page=Number(u.searchParams.get('page'));response={total:rs.length,per_page:10,records:rs.slice((page-1)*10,page*10).map(x=>{if(!x.is_temporary)return x;const {amount,discount_percent,payable,receipt_name,...rest}=x;return rest})};
    }
    else if(api==='/api/records/11'&&method==='DELETE'){records=records.filter(x=>x.id!==11);response={ok:true}}
    else if(api==='/api/users')response={users:[]};
@@ -48,8 +51,18 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
  const cat=async k=>p.locator('[data-category="'+k+'"]').click();
  const sub=async (k,v)=>p.locator('[data-parent="'+k+'"][data-subcategory="'+v+'"]').click();
  await p.goto('https://want-test.local/');
+ await p.locator('#registerTab').waitFor({state:'visible'});
+ await p.waitForTimeout(300);
+ await p.locator('#registerTab').click();assert(await p.locator('#authTitle').innerText()==='Создать аккаунт','Register header');
+ await p.screenshot({path:'want121_registration.png'});
+ await p.locator('#loginTab').click();assert(await p.locator('#authTitle').innerText()==='Войти в аккаунт','Login header');
+ await p.screenshot({path:'want121_login.png'});
+ await p.locator('#authForm [name=steamid]').fill('76561198000000000');
+ await p.locator('#authForm [name=nickname]').fill('Север');
+ await p.locator('#authForm [name=password]').fill('test-password-123');
+ await p.locator('#authSubmit').click();
  await p.locator('#emptyList').waitFor({state:'visible'});
- assert(await p.locator('[data-parent=cars]:visible').count()===2,'Car subcategories');
+ assert(await p.locator('[data-parent=cars]:visible').count()===3,'Car subcategories');
  await p.locator('#overdueIsland').waitFor({state:'visible'});
  assert((await p.locator('#overdueCategories').innerText()).includes('Оружие')&&(await p.locator('#overdueCategories').innerText()).includes('Защитные кейсы'),'Login notification missing categories');
  await p.waitForFunction(()=>window.overdueSounds===1,{},{timeout:10000});
@@ -65,6 +78,9 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
  await p.screenshot({path:'want121_subalerts.png'});
  await cat('cars');await p.locator('#emptyList').waitFor({state:'visible'});
  assert(await p.locator('#subjectFilters,#houseFilters').count()===0,'Old top filters exist');
+ assert((await p.locator('.version').innerText())==='WebTool by Sever · 1.2.7','Footer');
+ await p.locator('#addBtn').click();assert(await p.locator('#playerChoice').isVisible()&&!await p.locator('#groupChoice').isVisible(),'Player subcategory permits group');assert(await p.locator('#groupChoice input').isDisabled(),'Group selector enabled');
+ await p.locator('#recordDialog [data-close=recordDialog]').first().click();
  assert(await p.locator('[data-category=weapons] .nav-alert').isVisible(),'Overdue alert absent on other category');
  assert(!(await p.locator('[data-category=houses] .nav-alert').isVisible()),'False overdue');
  await p.locator('[data-category=weapons] .nav-alert').evaluate(x=>x.decode());
@@ -72,6 +88,8 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
  await sub('weapons','group');await p.locator('#recordBody').getByText('Группировка',{exact:true}).first().waitFor();
  let head=await p.locator('#recordHead').innerText();assert(!head.includes('Discord')&&!head.includes('SteamID'),'Group columns');
  assert(await p.locator('#recordBody tr.record-expired').count()===1,'Expired row');
+ await p.locator('#addBtn').click();assert(await p.locator('#groupChoice').isVisible()&&!await p.locator('#playerChoice').isVisible(),'Group subcategory permits player');assert(await p.locator('#recordForm [name=subject_type]:checked').inputValue()==='group','Wrong group default');assert(!await p.locator('#playerFields').isVisible(),'Group player fields');
+ await p.locator('#recordDialog [data-close=recordDialog]').first().click();
  await p.screenshot({path:'want121_status.png'});
  await p.locator('#recordBody .remove').click();await p.locator('#confirmDelete').click();await p.locator('[data-category=weapons] .nav-alert').waitFor({state:'hidden'});await p.locator('[data-parent=weapons][data-subcategory=group] .nav-alert').waitFor({state:'hidden'});assert(await p.evaluate(()=>overdueSounds)===1,'Sound replayed after mutation');
  await cat('houses');assert(await p.locator('[data-parent=houses]:visible').count()===4,'House tree including old data');
@@ -92,9 +110,25 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
  assert(submitted.case_type==='topaz'&&submitted.subject_type==='player'&&!Object.hasOwn(submitted,'product_name'),'Case submit payload');
  await p.locator('#recordBody').getByText('Игрок',{exact:true}).first().waitFor();
  await p.screenshot({path:'want121_cases.png'});
+ await cat('cars');await p.locator('#emptyList').waitFor({state:'visible'});
+ for(let i=0;i<13;i++)records.push({...base,id:200+i,category:'cars',is_temporary:1,subject_type:i%2?'group':'player',player_nick:'Временный '+i,product_name:'Машина '+i});
+ await sub('cars','temporary');await p.locator('#recordBody tr').first().waitFor();
+ assert(await p.locator('#recordBody tr').count()===10,'First page size');assert((await p.locator('#pageInfo').innerText())==='Страница 1 из 2','Page count');
+ head=await p.locator('#recordHead').innerText();assert(!/Стоимость|Скидка|К оплате|Чек/.test(head),'Temporary money headers');
+ await p.screenshot({path:'want121_temporary.png'});
+ await p.locator('#next').click();await p.waitForFunction(()=>document.querySelector('#pageInfo').textContent==='Страница 2 из 2');
+ assert(await p.locator('#recordBody tr').count()===3&&await p.locator('#next').isDisabled(),'Second page');
+ await p.locator('#prev').click();await p.waitForFunction(()=>document.querySelector('#pageInfo').textContent==='Страница 1 из 2');assert(await p.locator('#recordBody tr').count()===10,'Previous page');
+ await p.locator('#addBtn').click();assert(await p.locator('#playerChoice').isVisible()&&await p.locator('#groupChoice').isVisible(),'Temporary recipient selector');assert(!await p.locator('#financeFields').isVisible()&&!await p.locator('#receiptField').isVisible(),'Temporary form money fields');assert(await p.locator('#recordForm [name=amount]').isDisabled()&&await p.locator('#recordForm [name=receipt]').isDisabled(),'Temporary money inputs enabled');
+ await p.locator('#groupChoice').click();await p.locator('#recordForm [name=player_nick]').fill('Временная группа');await p.locator('#recordForm [name=product_name]').fill('Машина');
+ await p.screenshot({path:'want121_tmp_form.png'});
+ await p.locator('#saveRecord').click();await p.locator('#recordDialog').waitFor({state:'hidden'});
+ assert(submitted.subcategory==='temporary'&&submitted.subject_type==='group'&&!['amount','discount_percent','receipt','discord','steamid'].some(k=>Object.hasOwn(submitted,k)),'Temporary payload');
+ await p.waitForFunction(()=>document.querySelector('#total').textContent==='14');
+ await sub('cars','player');await p.locator('#emptyList').waitFor({state:'visible'});assert(await p.locator('#recordBody tr').count()===0,'Temporary leaks into player list');
  role=0;await p.reload();await p.locator('#emptyList').waitFor({state:'visible'});assert(await p.locator('[data-category]').count()===2,'Junior category restriction');assert(!(await p.locator('#overdueIsland').isVisible()),'Junior sees senior overdue information');assert(!(await p.locator('#recordHead').innerText()).includes('Скидка'),'Junior finance');
  await p.locator('#addBtn').click();assert(!(await p.locator('#financeFields').isVisible()),'Junior finance form');await p.locator('#recordDialog [data-close=recordDialog]').first().click();
- recordSchema=3;await p.reload();await p.waitForFunction(()=>document.querySelector('#listMsg').textContent.includes('1.2.6'));assert(await p.locator('#addBtn').isDisabled(),'Old schema writes allowed');
+ recordSchema=3;await p.reload();await p.waitForFunction(()=>document.querySelector('#listMsg').textContent.includes('1.2.7'));assert(await p.locator('#addBtn').isDisabled(),'Old schema writes allowed');
  assert(!errors.length&&!failed.length,JSON.stringify({errors,failed}));
  console.log('PASS: navigation accordion, no group identity columns, house/case filters, overdue icon clears, sound after committed creation only, permissions, legacy API.');
  await b.close();
