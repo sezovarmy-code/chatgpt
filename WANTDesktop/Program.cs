@@ -1,0 +1,257 @@
+using System.Net;
+using System.Net.Http;
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+namespace Noosfera.Want;
+
+internal static class Program
+{
+    [STAThread]
+    static void Main(string[] args)
+    {
+        ApplicationConfiguration.Initialize();
+        if (args.Contains("--self-test"))
+        {
+            // Build-time smoke check: all local UI resources and host/API validation.
+            try
+            {
+                MainWindow.ValidateEmbeddedAssets();
+                if (MainWindow.ApiAddress("/api/me") != "api.php?route=%2Fapi%2Fme")
+                    throw new InvalidOperationException("API URL mismatch");
+                try { MainWindow.ApiAddress("https://example.com/"); throw new InvalidOperationException("Bad URL accepted"); }
+                catch (ArgumentException) { }
+                Environment.ExitCode = 0;
+            }
+            catch { Environment.ExitCode = 1; }
+            return;
+        }
+        Application.Run(new MainWindow());
+    }
+}
+
+internal sealed class MainWindow : Form
+{
+    const string Origin = "https://want-tools.site";
+    const string LocalOrigin = "https://want.internal";
+    static readonly Regex Route = new(@"^/api/(?:me|health|login|register|logout|password|audit|users(?:/[1-9][0-9]{0,17})?|records(?:/[1-9][0-9]{0,17}(?:/receipt)?)?)$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    static readonly string[] Assets = { "index.html", "static/app.css", "static/app.js", "static/icons.svg", "static/logo.webp", "static/favicon.ico" };
+    readonly WebView2 view = new() { Dock = DockStyle.Fill };
+    readonly HttpClient http = new(new HttpClientHandler
+    {
+        UseCookies = true,
+        CookieContainer = new CookieContainer(),
+        AllowAutoRedirect = false,
+        AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
+    }) { BaseAddress = new Uri(Origin + "/"), Timeout = TimeSpan.FromSeconds(55), MaxResponseContentBufferSize = 20 * 1024 * 1024 };
+    readonly Label loading = new() { Dock = DockStyle.Fill, Text = "WANT\nЗагрузка рабочего интерфейса…", TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Arial", 15), ForeColor = Color.Gainsboro, BackColor = Color.FromArgb(20, 22, 24) };
+    bool saving;
+    bool closed;
+
+    public MainWindow()
+    {
+        Text = "WANT — Noosfera Tool";
+        StartPosition = FormStartPosition.CenterScreen;
+        MinimumSize = new Size(920, 640);
+        Size = new Size(1450, 900);
+        BackColor = Color.FromArgb(20, 22, 24);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        var ico = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        if (ico != null) Icon = ico;
+        Controls.Add(loading);
+        Shown += async (_, _) => await Initialize();
+        FormClosed += (_, _) => { closed = true; http.Dispose(); view.Dispose(); };
+    }
+
+    static string ResourceName(string path) => "WANT.Assets." + path.Replace('/', '.');
+    public static void ValidateEmbeddedAssets()
+    {
+        var asm = Assembly.GetExecutingAssembly();
+        foreach (var path in Assets)
+        {
+            using var stream = asm.GetManifestResourceStream(ResourceName(path)) ?? throw new InvalidDataException("Missing " + path);
+            if (stream.Length == 0) throw new InvalidDataException("Empty " + path);
+        }
+    }
+
+    async Task Initialize()
+    {
+        try
+        {
+            ValidateEmbeddedAssets();
+            string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Noosfera", "WANT");
+            string ui = Path.Combine(root, "ui-1.2.0");
+            Directory.CreateDirectory(ui);
+            var asm = Assembly.GetExecutingAssembly();
+            foreach (var path in Assets)
+            {
+                string dest = Path.Combine(ui, path.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                using var input = asm.GetManifestResourceStream(ResourceName(path))!;
+                using var output = File.Create(dest);
+                input.CopyTo(output);
+            }
+            var runtime = await CoreWebView2Environment.CreateAsync(null, Path.Combine(root, "WebView2"));
+            if (closed) return;
+            Controls.Add(view);
+            await view.EnsureCoreWebView2Async(runtime);
+            if (closed) return;
+            var web = view.CoreWebView2;
+            web.Settings.AreDevToolsEnabled = false;
+            web.Settings.AreDefaultContextMenusEnabled = false;
+            web.Settings.IsStatusBarEnabled = false;
+            web.Settings.AreBrowserAcceleratorKeysEnabled = false;
+            web.Settings.IsWebMessageEnabled = true;
+            web.SetVirtualHostNameToFolderMapping("want.internal", ui, CoreWebView2HostResourceAccessKind.DenyCors);
+            web.NavigationStarting += (_, e) =>
+            {
+                if (!AllowedLocal(e.Uri)) e.Cancel = true;
+            };
+            web.NewWindowRequested += (_, e) => { e.Handled = true; };
+            web.PermissionRequested += (_, e) => { e.State = CoreWebView2PermissionState.Deny; };
+            web.WebMessageReceived += OnMessage;
+            web.NavigationCompleted += (_, e) =>
+            {
+                if (!e.IsSuccess)
+                {
+                    if (!closed) MessageBox.Show(this, "Не удалось открыть встроенный интерфейс WANT.", "WANT", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+                else { loading.Hide(); view.BringToFront(); }
+            };
+            web.Navigate(LocalOrigin + "/index.html");
+        }
+        catch (Exception ex)
+        {
+            loading.Text = "WANT\nНе удалось инициализировать рабочее окно.";
+            MessageBox.Show(this, "Для WANT требуется Microsoft Edge WebView2 Runtime. Проверьте его установку.\n\n" + ex.Message, "WANT", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    static bool AllowedLocal(string value)
+    {
+        return Uri.TryCreate(value, UriKind.Absolute, out var u) &&
+               u.Scheme == "https" && u.Host == "want.internal" && u.IsDefaultPort && u.UserInfo.Length == 0 &&
+               u.AbsolutePath == "/index.html" && u.Query.Length == 0;
+    }
+
+    public static string ApiAddress(string path)
+    {
+        if (path.Length > 4096) throw new ArgumentException("Слишком длинный запрос.");
+        var parts = path.Split('?', 2);
+        if (!Route.IsMatch(parts[0])) throw new ArgumentException("Недопустимый маршрут API.");
+        string query = parts.Length == 2 ? parts[1] : "";
+        if (query.IndexOfAny(new[] {'\r','\n','#'}) >= 0) throw new ArgumentException("Недопустимый запрос.");
+        // Only known list parameters are accepted. This forbids duplicate route parameters.
+        if (query != "")
+        {
+            var allowed = new HashSet<string>(StringComparer.Ordinal) { "category", "subject", "q", "page" };
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string pair in query.Split('&'))
+            {
+                string key = Uri.UnescapeDataString(pair.Split('=', 2)[0]);
+                if (!allowed.Contains(key) || !seen.Add(key)) throw new ArgumentException("Недопустимый параметр API.");
+            }
+        }
+        return "api.php?route=" + Uri.EscapeDataString(parts[0]) + (query.Length > 0 ? "&" + query : "");
+    }
+
+    void Reply(object payload)
+    {
+        if (!closed && view.CoreWebView2 != null)
+            view.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(payload));
+    }
+
+    async void OnMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        if (closed || !AllowedLocal(e.Source)) return;
+        long id = 0;
+        try
+        {
+            using var doc = JsonDocument.Parse(e.WebMessageAsJson);
+            var req = doc.RootElement;
+            id = req.GetProperty("id").GetInt64();
+            if (id < 1) return;
+            string type = req.GetProperty("type").GetString() ?? "";
+            if (type == "api")
+            {
+                string path = req.GetProperty("path").GetString() ?? "";
+                string method = req.GetProperty("method").GetString() ?? "";
+                if (method is not ("GET" or "POST" or "PUT" or "DELETE"))
+                    throw new ArgumentException("Неизвестный метод запроса.");
+                string address = ApiAddress(path);
+                using var message = new HttpRequestMessage(new HttpMethod(method), address);
+                message.Headers.TryAddWithoutValidation("X-WANT-Request", "1");
+                message.Headers.TryAddWithoutValidation("Origin", Origin);
+                message.Headers.TryAddWithoutValidation("Accept", "application/json");
+                if (req.TryGetProperty("body", out var body) && body.ValueKind != JsonValueKind.Null)
+                {
+                    if (method == "GET") throw new ArgumentException("GET не принимает тело запроса.");
+                    string json = body.GetRawText();
+                    if (Encoding.UTF8.GetByteCount(json) > 14680064) throw new ArgumentException("Чек или запрос слишком большой.");
+                    message.Content = new StringContent(json, Encoding.UTF8, "application/json");
+                }
+                using var result = await http.SendAsync(message);
+                var raw = await result.Content.ReadAsStringAsync();
+                if ((int)result.StatusCode is >= 300 and < 400) throw new InvalidOperationException("Сервер перенаправляет запрос. Проверьте HTTPS и настройку домена.");
+                try
+                {
+                    using var response = JsonDocument.Parse(raw);
+                    Reply(new { id, status = (int)result.StatusCode, data = response.RootElement.Clone() });
+                }
+                catch (JsonException)
+                {
+                    Reply(new { id, error = "Сервер вернул некорректный ответ. Проверьте обновление серверной части.", status = (int)result.StatusCode });
+                }
+            }
+            else if (type == "receipt")
+            {
+                if (saving) throw new InvalidOperationException("Уже открыто окно сохранения чека.");
+                long record = req.GetProperty("recordId").GetInt64();
+                if (record < 1 || record > 999999999999999999) throw new ArgumentException("Некорректный номер записи.");
+                saving = true;
+                try
+                {
+                    using var message = new HttpRequestMessage(HttpMethod.Get, ApiAddress($"/api/records/{record}/receipt"));
+                    message.Headers.TryAddWithoutValidation("X-WANT-Request", "1");
+                    using var result = await http.SendAsync(message);
+                    if (!result.IsSuccessStatusCode)
+                    {
+                        var body = await result.Content.ReadAsStringAsync();
+                        try { using var err = JsonDocument.Parse(body); Reply(new { id, error = err.RootElement.GetProperty("error").GetString(), status = (int)result.StatusCode }); }
+                        catch { Reply(new { id, error = "Не удалось получить чек.", status = (int)result.StatusCode }); }
+                        return;
+                    }
+                    var mime = result.Content.Headers.ContentType?.MediaType;
+                    string extension = mime switch { "application/pdf" => ".pdf", "image/png" => ".png", "image/jpeg" => ".jpg", _ => throw new InvalidDataException("Неизвестный формат чека.") };
+                    var bytes = await result.Content.ReadAsByteArrayAsync();
+                    if (bytes.Length == 0 || bytes.Length > 10485760) throw new InvalidDataException("Некорректный размер чека.");
+                    string filename = result.Content.Headers.ContentDisposition?.FileNameStar ?? result.Content.Headers.ContentDisposition?.FileName ?? ("check-" + record + extension);
+                    filename = Path.GetFileName(filename.Trim('"'));
+                    foreach (char ch in Path.GetInvalidFileNameChars()) filename = filename.Replace(ch, '_');
+                    if (string.IsNullOrWhiteSpace(filename)) filename = "check-" + record + extension;
+                    using var save = new SaveFileDialog { FileName = filename, DefaultExt = extension.TrimStart('.'), Filter = "Чек (*" + extension + ")|*" + extension, AddExtension = true, OverwritePrompt = true };
+                    if (save.ShowDialog(this) == DialogResult.OK) await File.WriteAllBytesAsync(save.FileName, bytes);
+                    Reply(new { id, status = 200, data = new { ok = true } });
+                }
+                finally { saving = false; }
+            }
+            else throw new ArgumentException("Недопустимое действие.");
+        }
+        catch (HttpRequestException)
+        {
+            Reply(new { id, error = "Нет безопасного соединения с want-tools.site. Проверьте доступность сервера и HTTPS-сертификат.", status = 0 });
+        }
+        catch (TaskCanceledException)
+        {
+            Reply(new { id, error = "Сервер не ответил вовремя.", status = 0 });
+        }
+        catch (Exception ex)
+        {
+            Reply(new { id, error = ex is ArgumentException or InvalidOperationException or InvalidDataException ? ex.Message : "Не удалось выполнить запрос.", status = 0 });
+        }
+    }
+}

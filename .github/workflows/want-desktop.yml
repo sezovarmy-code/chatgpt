@@ -1,0 +1,36 @@
+name: WANT Desktop Windows
+on:
+  push:
+    branches: [want-desktop-v1.2.0]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Materialize embedded assets
+        shell: pwsh
+        run: |
+          Get-ChildItem WANTDesktop -Recurse -Filter *.b64 | ForEach-Object {
+            $target = $_.FullName.Substring(0,$_.FullName.Length-4)
+            [IO.File]::WriteAllBytes($target,[Convert]::FromBase64String((Get-Content $_.FullName -Raw).Trim()))
+          }
+      - name: Publish Win64
+        shell: pwsh
+        run: dotnet publish WANTDesktop/WANT.csproj -c Release -r win-x64 --self-contained true -o out
+      - name: Native smoke check
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath (Resolve-Path 'out/WANT.exe') -ArgumentList '--self-test' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "WANT self-test failed: $($p.ExitCode)" }
+          Get-ChildItem out | Format-Table Name,Length
+          Get-FileHash out/WANT.exe -Algorithm SHA256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WANT-v1.2.0-win-x64
+          path: out/*
+          retention-days: 7
