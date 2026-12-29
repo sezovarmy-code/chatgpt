@@ -37,9 +37,9 @@ internal static class Program
 internal sealed class MainWindow : Form
 {
     const string Origin = "https://want-tools.site";
-    const string LocalOrigin = "https://want.internal";
+    const string LocalOrigin = "https://want-121.internal";
     static readonly Regex Route = new(@"^/api/(?:me|health|login|register|logout|password|audit|users(?:/[1-9][0-9]{0,17})?|records(?:/[1-9][0-9]{0,17}(?:/receipt)?)?)$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
-    static readonly string[] Assets = { "index.html", "static/app.css", "static/app.js", "static/icons.svg", "static/logo.webp", "static/favicon.ico" };
+    static readonly string[] Assets = { "index.html", "assets-121/app.css", "assets-121/app.js", "assets-121/icons.svg", "assets-121/logo.webp", "assets-121/favicon.ico" };
     readonly WebView2 view = new() { Dock = DockStyle.Fill };
     readonly HttpClient http = new(new HttpClientHandler
     {
@@ -84,7 +84,7 @@ internal sealed class MainWindow : Form
         {
             ValidateEmbeddedAssets();
             string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Noosfera", "WANT");
-            string ui = Path.Combine(root, "ui-1.2.0");
+            string ui = Path.Combine(root, "ui-1.2.1");
             Directory.CreateDirectory(ui);
             var asm = Assembly.GetExecutingAssembly();
             foreach (var path in Assets)
@@ -106,7 +106,7 @@ internal sealed class MainWindow : Form
             web.Settings.IsStatusBarEnabled = false;
             web.Settings.AreBrowserAcceleratorKeysEnabled = false;
             web.Settings.IsWebMessageEnabled = true;
-            web.SetVirtualHostNameToFolderMapping("want.internal", ui, CoreWebView2HostResourceAccessKind.DenyCors);
+            web.SetVirtualHostNameToFolderMapping("want-121.internal", ui, CoreWebView2HostResourceAccessKind.DenyCors);
             web.NavigationStarting += (_, e) =>
             {
                 if (!AllowedLocal(e.Uri)) e.Cancel = true;
@@ -134,7 +134,7 @@ internal sealed class MainWindow : Form
     static bool AllowedLocal(string value)
     {
         return Uri.TryCreate(value, UriKind.Absolute, out var u) &&
-               u.Scheme == "https" && u.Host == "want.internal" && u.IsDefaultPort && u.UserInfo.Length == 0 &&
+               u.Scheme == "https" && u.Host == "want-121.internal" && u.IsDefaultPort && u.UserInfo.Length == 0 &&
                u.AbsolutePath == "/index.html" && u.Query.Length == 0;
     }
 
@@ -196,7 +196,7 @@ internal sealed class MainWindow : Form
                 }
                 using var result = await http.SendAsync(message);
                 var raw = await result.Content.ReadAsStringAsync();
-                if ((int)result.StatusCode is >= 300 and < 400) throw new InvalidOperationException("Сервер перенаправляет запрос. Проверьте HTTPS и настройку домена.");
+                if ((int)result.StatusCode is >= 300 and < 400) throw new InvalidOperationException("HTTP " + (int)result.StatusCode + ": API перенаправляет запрос. Уберите переадресацию домена и проверьте корневую папку.");
                 try
                 {
                     using var response = JsonDocument.Parse(raw);
@@ -204,7 +204,7 @@ internal sealed class MainWindow : Form
                 }
                 catch (JsonException)
                 {
-                    Reply(new { id, error = "Сервер вернул некорректный ответ. Проверьте обновление серверной части.", status = (int)result.StatusCode });
+                    Reply(new { id, error = "HTTP " + (int)result.StatusCode + ": API вернул не JSON. Проверьте PHP, корень сайта и наличие полного комплекта WANT.", status = (int)result.StatusCode });
                 }
             }
             else if (type == "receipt")
@@ -241,9 +241,17 @@ internal sealed class MainWindow : Form
             }
             else throw new ArgumentException("Недопустимое действие.");
         }
-        catch (HttpRequestException)
+        catch (HttpRequestException ex)
         {
-            Reply(new { id, error = "Нет безопасного соединения с want-tools.site. Проверьте доступность сервера и HTTPS-сертификат.", status = 0 });
+            string reason = ex.HttpRequestError switch
+            {
+                HttpRequestError.NameResolutionError => "DNS: адрес want-tools.site не найден. Проверьте домен и DNS-записи.",
+                HttpRequestError.SecureConnectionError => "TLS: сертификат want-tools.site не прошёл проверку Windows. Выпустите действующий SSL-сертификат на хостинге и проверьте дату и время ПК.",
+                HttpRequestError.ConnectionError => "Подключение к want-tools.site:443 не установлено. Проверьте доступность хостинга и HTTPS.",
+                HttpRequestError.ProxyTunnelError => "Прокси не пропускает подключение к серверу. Проверьте VPN и настройки прокси.",
+                _ => "Ошибка связи с want-tools.site (" + ex.HttpRequestError + "). Проверьте доступность HTTPS."
+            };
+            Reply(new { id, error = reason, status = 0 });
         }
         catch (TaskCanceledException)
         {

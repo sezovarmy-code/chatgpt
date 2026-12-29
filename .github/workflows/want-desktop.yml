@@ -31,6 +31,27 @@ jobs:
           Get-FileHash out/WANT.exe -Algorithm SHA256
       - uses: actions/upload-artifact@v4
         with:
-          name: WANT-v1.2.0-win-x64
+          name: WANT-v1.2.1-win-x64
           path: out/*
+          retention-days: 7
+  ui:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Materialize embedded assets
+        shell: pwsh
+        run: |
+          Get-ChildItem WANTDesktop -Recurse -Filter *.b64 | ForEach-Object {
+            $target = $_.FullName.Substring(0,$_.FullName.Length-4)
+            [IO.File]::WriteAllBytes($target,[Convert]::FromBase64String((Get-Content $_.FullName -Raw).Trim()))
+          }
+      - name: Install browser test runner
+        run: npm install --no-save playwright
+      - name: Exercise local UI with mock API
+        run: node WANTDesktop/ui-test.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: WANT-v1.2.1-ui-preview
+          path: want121_*.png
           retention-days: 7
