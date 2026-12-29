@@ -69,3 +69,7 @@
 .auth-switch span,.auth-form .connection-check{color:var(--accent)}
 .auth-switch button:hover span{text-decoration:underline}
 .auth-form .connection-check{margin:8px 0 0;font-size:12px}
+/* Keep the navigation controls in view when ten entries fill the registry. */
+#recordsPanel .table-wrap{max-height:max(240px,calc(100vh - 320px))}
+#recordsPanel th{position:sticky;top:0;z-index:1}
+#recordBody td{padding-top:8px;padding-bottom:8px}

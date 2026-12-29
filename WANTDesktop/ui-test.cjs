@@ -115,6 +115,7 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
  await sub('cars','temporary');await p.locator('#recordBody tr').first().waitFor();
  assert(await p.locator('#recordBody tr').count()===10,'First page size');assert((await p.locator('#pageInfo').innerText())==='Страница 1 из 2','Page count');
  head=await p.locator('#recordHead').innerText();assert(!/Стоимость|Скидка|К оплате|Чек/.test(head),'Temporary money headers');
+ assert((await p.locator('#next').boundingBox()).y+(await p.locator('#next').boundingBox()).height<=900,'Pagination below viewport');
  await p.screenshot({path:'want121_temporary.png'});
  await p.locator('#next').click();await p.waitForFunction(()=>document.querySelector('#pageInfo').textContent==='Страница 2 из 2');
  assert(await p.locator('#recordBody tr').count()===3&&await p.locator('#next').isDisabled(),'Second page');
