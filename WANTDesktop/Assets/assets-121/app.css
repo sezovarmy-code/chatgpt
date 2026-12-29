@@ -21,3 +21,15 @@
 #recordBody tr.record-expired td:first-child{box-shadow:inset 3px 0 #ed525b}
 #recordBody .paid-end{font-weight:600}#recordBody tr.record-active .paid-end{color:#71df91}#recordBody tr.record-expired .paid-end{color:#ff858c}
 .record-legacy{color:#e0b26c!important}.record-notice{margin:0 0 8px;color:#d9b677;font-size:12px}
+
+/* 1.2.5 — compact accordion tree, all filters live under their category. */
+.category-nav{gap:7px;min-height:44px;padding:8px 8px 8px 12px}
+.nav-name{flex:1;min-width:0;white-space:normal;line-height:1.2}
+.nav .nav-chevron{width:13px;height:13px;color:var(--dim);margin-left:auto;transition:transform .15s}
+.category-nav[aria-expanded="true"] .nav-chevron{transform:rotate(90deg)}
+.nav-alert{width:19px;height:19px;object-fit:contain;flex:none;mix-blend-mode:screen}
+.nav-submenu{display:grid;gap:3px;margin:2px 0 7px 25px;padding:2px 0 2px 10px;border-left:1px solid #3a4045}
+.nav-sub{width:100%;text-align:left;background:transparent;border:1px solid transparent;color:#aab1b7;border-radius:4px;padding:8px 7px;font-size:12px;line-height:1.25}
+.nav-sub:hover{color:#e0e2e4;background:#24282c}
+.nav-sub.selected{color:var(--accent);background:#302c25;border-color:#514637;font-weight:600}
+.category-nav .custom-icon{width:28px;height:28px}
