@@ -2,6 +2,7 @@ name: WANT Desktop Windows
 on:
   push:
     branches: [want-desktop-v1.2.0]
+    paths: ['WANTDesktop/**']
 permissions:
   contents: read
 jobs:

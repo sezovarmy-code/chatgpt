@@ -1,0 +1,33 @@
+name: PHP CLI for local migration QA
+on:
+  push:
+    branches: [want-desktop-v1.2.0]
+    paths: ['.github/workflows/php-qa.yml']
+permissions:
+  contents: read
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Export preinstalled PHP CLI without project files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p phpqa/lib phpqa/ext
+          phpbin="$(readlink -f "$(command -v php)")"
+          cp -L "$phpbin" phpqa/php
+          ldd "$phpbin" | awk '/=> \/.*\.so/ {print $3}' | while read -r lib; do
+            case "$(basename "$lib")" in libc.so.*|libpthread.so.*|libdl.so.*|librt.so.*|libm.so.*|ld-linux*|libresolv.so.*|libutil.so.*) continue;; esac
+            cp -L "$lib" phpqa/lib/
+          done
+          ext="$(php -r 'echo ini_get("extension_dir");')"
+          for name in pdo mysqlnd pdo_mysql; do
+            if [ -f "$ext/$name.so" ]; then cp -L "$ext/$name.so" phpqa/ext/; fi
+          done
+          LD_LIBRARY_PATH="$PWD/phpqa/lib" phpqa/php -n -v
+          tar -czf phpqa.tar.gz -C phpqa .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: php-qa-runtime-124
+          path: phpqa.tar.gz
+          retention-days: 1
