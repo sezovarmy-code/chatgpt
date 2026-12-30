@@ -15,7 +15,7 @@ namespace Noosfera.Want;
 // A per-Windows-user, limited reminder agent. It never stores the login password or session.
 internal static class BackgroundReminders
 {
-    const string Version = "1.2.10";
+    const string Version = "1.2.11";
     const string Origin = "https://want-tools.site";
     const string RunName = "NoosferaWANTReminders";
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
