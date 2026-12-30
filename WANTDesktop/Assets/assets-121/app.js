@@ -7,20 +7,20 @@ const icon=name=>{if(customIcons.has(name)){const img=document.createElement("im
 const msg=(id,text="",ok=false)=>{$(id).textContent=text;$(id).classList.toggle("success",ok)};
 const statusNames={active:"Активен",pending:"Ожидает",disabled:"Отключён"};
 const actionNames={login:"Вход в систему",password_change:"Смена пароля",record_create:"Добавление записи",record_update:"Редактирование",record_delete:"Удаление записи",receipt_download:"Скачивание чека",access_update:"Изменение доступа"};
-let state={me:null,financial:false,manage:false,categories:[],roles:[],category:"cars",subject:"all",house:"all",caseType:"all",sub:"",expanded:null,alerts:{},today:null,recordSchema:false,page:1,total:0,per:10,view:"records",reg:false,edit:null,userEdit:null,delete:null,request:0};
+let state={me:null,financial:false,manage:false,categories:[],roles:[],category:"cars",subject:"all",house:"all",caseType:"all",sub:"",expanded:null,alerts:{},today:null,tomorrow:null,recordSchema:false,page:1,total:0,per:10,view:"records",reg:false,edit:null,userEdit:null,delete:null,request:0};
 let searchTimer;
 function roleChip(role,name){const c=el("span",undefined,"role-chip role-"+role);c.append(el("span",undefined,"role-dot"),document.createTextNode(name));return c}
 function connected(ok,text=ok?"Подключено":"Ошибка связи"){$("serverState").textContent=text;document.querySelector(".connection").classList.toggle("offline",!ok)}
 function apiUrl(path){const pos=path.indexOf("?"),route=pos===-1?path:path.slice(0,pos),query=pos===-1?"":path.slice(pos+1);return "api.php?route="+encodeURIComponent(route)+(query?"&"+query:"")}
 const nativeBridge=window.chrome&&window.chrome.webview?window.chrome.webview:null;
-const RELEASE="1.2.7";
+const RELEASE="1.2.8";
 const HOUSE_TYPES={deribas:"Комнаты на деребасе",rublevka:"Дома на рублёвке",camp:"Сталкерские лагери"};
 const CASE_TYPES={osa:"Оса",kiparis:"Кипарис",split:"Сплит",topaz:"Топаз",adamant:"Адамант"};
 const SUBJECT_TYPES={player:"Игроки",group:"Группировки"};
 const playerOnly=cat=>cat==="houses"||cat==="cases";
 const temporaryView=()=>state.category==="cars"&&state.sub==="temporary";
 const financialView=()=>state.financial&&!temporaryView();
-const UPDATE_NOTICE="Обновите серверную часть WANT до 1.2.7, чтобы добавлять и редактировать записи с новыми полями.";
+const UPDATE_NOTICE="Обновите серверную часть WANT до 1.2.8, чтобы добавлять и редактировать записи с новыми полями.";
 let nativeSeq=0;const nativePending=new Map();
 if(nativeBridge)nativeBridge.addEventListener("message",event=>{const d=event.data;if(!d||typeof d.id!=="number")return;const p=nativePending.get(d.id);if(!p)return;nativePending.delete(d.id);clearTimeout(p.timer);if(d.error){const e=Error(d.error);e.status=d.status||0;p.reject(e)}else p.resolve(d)});
 function nativeCall(message){return new Promise((resolve,reject)=>{let id=++nativeSeq,timer=setTimeout(()=>{nativePending.delete(id);reject(Error("Сервер не ответил вовремя."))},70000);nativePending.set(id,{resolve,reject,timer});nativeBridge.postMessage({...message,id})})}
@@ -30,7 +30,7 @@ $("checkConnection").addEventListener("click",async()=>{const b=$("checkConnecti
 function values(form){return Object.fromEntries(new FormData(form).entries())}
 function setMode(reg){state.reg=reg;show("loginTab",reg);show("registerTab",!reg);$("authTitle").textContent=reg?"Создать аккаунт":"Войти в аккаунт";$("authSubmit").textContent=reg?"Регистрация":"Вход";$("authForm").elements.password.autocomplete=reg?"new-password":"current-password";msg("authMsg");show("checkConnection",false)}
 function goAuth(){dismissOverdue(true);state.me=null;state.financial=false;state.manage=false;state.roles=[];state.categories=[];state.alerts={};state.expanded=null;state.edit=null;state.userEdit=null;state.delete=null;state.request++;show("workspace",false);show("auth");document.querySelectorAll("dialog[open]").forEach(d=>d.close());["recordBody","recordHead","usersBody","auditBody"].forEach(id=>$(id).replaceChildren());$("recordForm").reset();$("receiptHint").textContent="PDF, PNG, JPG, JPEG — до 10 МБ.";$("deleteText").textContent="";show("financeFields",false);$("authForm").reset();setMode(false)}
-async function enter(){const d=await api("/api/me");state.me=d.user;state.financial=d.financial;state.manage=d.manage_users===true;state.recordSchema=d.record_schema===5;state.alerts=d.alerts||{};state.today=d.today||null;state.categories=d.categories;state.roles=d.roles;state.category=d.categories[0].id;state.expanded=null;state.page=1;state.view="records";show("auth",false);show("workspace");$("userNick").textContent=d.user.nickname;$("userRole").replaceChildren(roleChip(d.user.role,d.user.role_name));$("avatar").textContent=d.user.nickname.charAt(0).toUpperCase();renderNav();show("adminNav",state.financial);show("usersNav",state.manage);show("auditNav",state.financial);show("financeFields",state.financial);$("roleNote").textContent=state.financial?"Стоимость, скидка и чеки доступны старшей администрации.":"Финансовая информация скрыта согласно вашей роли.";selectCategory(state.category);showOverdueOnLogin()}
+async function enter(){const d=await api("/api/me");state.me=d.user;state.financial=d.financial;state.manage=d.manage_users===true;state.recordSchema=d.record_schema===6;state.alerts=d.alerts||{};state.today=d.today||null;state.tomorrow=d.tomorrow||null;state.categories=d.categories;state.roles=d.roles;state.category=d.categories[0].id;state.expanded=null;state.page=1;state.view="records";show("auth",false);show("workspace");$("userNick").textContent=d.user.nickname;$("userRole").replaceChildren(roleChip(d.user.role,d.user.role_name));$("avatar").textContent=d.user.nickname.charAt(0).toUpperCase();renderNav();show("adminNav",state.financial);show("usersNav",state.manage);show("auditNav",state.financial);show("financeFields",state.financial);$("roleNote").textContent=state.financial?"Стоимость, скидка и чеки доступны старшей администрации.":"Финансовая информация скрыта согласно вашей роли.";selectCategory(state.category);showOverdueOnLogin();if(nativeBridge)void backgroundAction("auto")}
 function setView(view,title,desc){state.view=view;state.request++;$("pageTitle").textContent=title;$("breadcrumb").textContent=title;$("pageDesc").textContent=desc;$("pageIcon").replaceChildren(icon(view==="records"?state.category:view==="users"?"users":"audit"));show("recordsPanel",view==="records");show("usersPanel",view==="users");show("auditPanel",view==="audit");show("addBtn",view==="records");$("addBtn").disabled=!state.recordSchema;document.querySelectorAll(".nav").forEach(n=>n.classList.remove("active"))}
 function subcategories(cat){
   const map=cat==="houses"?HOUSE_TYPES:cat==="cases"?CASE_TYPES:SUBJECT_TYPES;
@@ -39,8 +39,13 @@ function subcategories(cat){
   if(playerOnly(cat)&&Number(state.alerts[cat]?.unassigned||0)>0)entries.push(["unassigned","Требуют уточнения"]);
   return entries;
 }
-function overdueIcon(count){
-  const img=el("img",undefined,"nav-alert");img.src="assets-121/custom-overdue.webp";img.alt="Есть просроченные лоты";img.title="Просрочено: "+count;img.classList.toggle("hidden",!count);return img;
+function overdueIcon(count,warning=false){
+  const img=el("img",undefined,"nav-alert"+(warning?" nav-warning":""));img.src="assets-121/custom-"+(warning?"warning":"overdue")+".webp";
+  img.alt=warning?"Срок скоро истекает":"Есть просроченные лоты";img.title=(warning?"Скоро истекает: ":"Просрочено: ")+count;img.classList.toggle("hidden",!count);return img;
+}
+function alertIcons(parent,cat,sub=null){
+  const alerts=state.alerts[cat]||{};
+  parent.append(overdueIcon(Number((sub?alerts.subcategories?.[sub]:alerts.overdue)||0)),overdueIcon(Number((sub?alerts.warning_subcategories?.[sub]:alerts.warning)||0),true));
 }
 function renderNav(){
   const nav=$("categories");nav.replaceChildren();
@@ -49,13 +54,13 @@ function renderNav(){
     const b=el("button",undefined,"nav category-nav");b.type="button";b.dataset.category=c.id;
     b.setAttribute("aria-expanded",String(open));b.classList.toggle("active",state.view==="records"&&state.category===c.id);
     b.append(icon(c.id),el("span",c.name,"nav-name"));
-    b.append(overdueIcon(Number(state.alerts[c.id]?.overdue||0)));
+    alertIcons(b,c.id);
     const arrow=icon("right");arrow.classList.add("nav-chevron");b.append(arrow);
     b.addEventListener("click",()=>{if(state.expanded===c.id&&state.view==="records"){state.expanded=null;renderNav();return}selectCategory(c.id)});
     wrapper.append(b);
     const subs=el("div",undefined,"nav-submenu"+(open?"":" hidden"));
     for(const [key,label] of subcategories(c.id)){
-      const child=el("button",undefined,"nav-sub");child.append(el("span",label,"sub-name"),overdueIcon(Number(state.alerts[c.id]?.subcategories?.[key]||0)));child.type="button";child.dataset.subcategory=key;child.dataset.parent=c.id;const active=state.view==="records"&&state.category===c.id&&state.sub===key;child.classList.toggle("selected",active);if(active)child.setAttribute("aria-current","page");
+      const child=el("button",undefined,"nav-sub");child.append(el("span",label,"sub-name"));alertIcons(child,c.id,key);child.type="button";child.dataset.subcategory=key;child.dataset.parent=c.id;const active=state.view==="records"&&state.category===c.id&&state.sub===key;child.classList.toggle("selected",active);if(active)child.setAttribute("aria-current","page");
       child.addEventListener("click",()=>selectCategory(c.id,key));subs.append(child);
     }
     wrapper.append(subs);nav.append(wrapper);
@@ -76,50 +81,61 @@ async function refreshAlerts(){
   const current=state.me.id;
   try{
     const d=await api("/api/me");if(!state.me||state.me.id!==current)return;
-    const before=JSON.stringify(state.alerts),oldToday=state.today;state.alerts=d.alerts||{};state.today=d.today||null;
+    const before=JSON.stringify(state.alerts),oldToday=state.today;state.alerts=d.alerts||{};state.today=d.today||null;state.tomorrow=d.tomorrow||null;
     if(before!==JSON.stringify(state.alerts)){
       if(state.view==="records"&&state.sub==="unassigned"&&!Number(state.alerts[state.category]?.unassigned||0))selectCategory(state.category);
       else renderNav();
+      if(!nativeBridge&&Date.now()-lastIsland>=10800000)showOverdueOnLogin();
     }
     if(oldToday&&oldToday!==state.today&&state.view==="records")loadRecords();
     connected(true);
   }catch(e){if(state.me)connected(false)}
 }
-let overdueAudio=null,overdueTimer=0,overdueGeneration=0,overdueGesture=null;
+let overdueAudio=null,overdueTimer=0,overdueGeneration=0,overdueGesture=null,lastIsland=0;
 function dismissOverdue(stopSound=false){
   clearTimeout(overdueTimer);show("overdueIsland",false);
   if(stopSound){overdueGeneration++;if(overdueGesture){document.removeEventListener("pointerdown",overdueGesture,true);document.removeEventListener("keydown",overdueGesture,true);overdueGesture=null}if(overdueAudio){overdueAudio.pause();overdueAudio=null}}
 }
-function soundOverdue(){
+function soundOverdue(hasOverdue,hasWarning){
   const generation=++overdueGeneration;
-  try{
-    overdueAudio=new Audio("assets-121/overdue-alert.mp3");
-    overdueAudio.play().catch(()=>{
-      // Ordinary browsers may block autoplay on a restored session; retry exactly once at the first user action.
-      if(generation!==overdueGeneration||!state.me)return;
-      overdueGesture=()=>{
-        document.removeEventListener("pointerdown",overdueGesture,true);document.removeEventListener("keydown",overdueGesture,true);overdueGesture=null;
-        if(generation===overdueGeneration&&state.me&&overdueAudio)overdueAudio.play().catch(()=>{});
-      };
-      document.addEventListener("pointerdown",overdueGesture,true);document.addEventListener("keydown",overdueGesture,true);
-    });
-  }catch(_){}
+  const sounds=[...(hasOverdue?["overdue-alert.mp3"]:[]),...(hasWarning?["warning-alert.mp3"]:[])];
+  const next=()=>{
+    if(generation!==overdueGeneration||!state.me||!sounds.length)return;
+    try{
+      overdueAudio=new Audio("assets-121/"+sounds.shift());
+      overdueAudio.addEventListener("ended",next,{once:true});overdueAudio.addEventListener("error",next,{once:true});
+      overdueAudio.play().catch(()=>{
+        if(generation!==overdueGeneration||!state.me)return;
+        overdueGesture=()=>{
+          document.removeEventListener("pointerdown",overdueGesture,true);document.removeEventListener("keydown",overdueGesture,true);overdueGesture=null;
+          if(generation===overdueGeneration&&state.me&&overdueAudio)overdueAudio.play().catch(next);
+        };
+        document.addEventListener("pointerdown",overdueGesture,true);document.addEventListener("keydown",overdueGesture,true);
+      });
+    }catch(_){next()}
+  };next();
 }
 function showOverdueOnLogin(){
   dismissOverdue(true);
   const overdue=state.categories.filter(c=>Number(state.alerts[c.id]?.overdue||0)>0);
-  if(!overdue.length)return;
+  const warning=state.categories.filter(c=>Number(state.alerts[c.id]?.warning||0)>0);
+  if(!overdue.length&&!warning.length)return;
+  lastIsland=Date.now();const island=$("overdueIsland");island.classList.toggle("warning-island",!overdue.length);
+  $("islandIcon").src="assets-121/custom-"+(overdue.length?"overdue":"warning")+".webp";
+  $("islandTitle").textContent=overdue.length?(warning.length?"Есть просроченные и истекающие лоты":"Есть просроченные лоты"):"Срок действия лотов скоро истечёт";
   const row=$("overdueCategories");row.replaceChildren();
-  for(const c of overdue){
-    const count=Number(state.alerts[c.id].overdue);
-    const chip=el("button",c.name+" ("+count+")","island-category");
-    chip.type="button";chip.title="Перейти к просроченной подкатегории";chip.addEventListener("click",()=>{
-      const key=subcategories(c.id).find(([id])=>Number(state.alerts[c.id]?.subcategories?.[id]||0)>0)?.[0];
-      dismissOverdue();selectCategory(c.id,key);
-    });row.append(chip);
+  for(const [list,kind] of [[overdue,"overdue"],[warning,"warning"]]){
+    for(const c of list){
+      const count=Number(state.alerts[c.id][kind]);
+      const chip=el("button",c.name+" ("+count+")"+(kind==="warning"?" · скоро истекает":" · просрочено"),"island-category "+(kind==="warning"?"island-warning":""));
+      chip.type="button";chip.title="Перейти к подкатегории";chip.addEventListener("click",()=>{
+        const key=subcategories(c.id).find(([id])=>Number(state.alerts[c.id]?.[kind==="warning"?"warning_subcategories":"subcategories"]?.[id]||0)>0)?.[0];
+        dismissOverdue(true);selectCategory(c.id,key);
+      });row.append(chip);
+    }
   }
   show("overdueIsland");overdueTimer=setTimeout(()=>dismissOverdue(),15000);
-  soundOverdue();
+  soundOverdue(overdue.length>0,warning.length>0);
 }
 $("closeOverdue").addEventListener("click",()=>dismissOverdue(true));
 let creationAudio;
@@ -138,7 +154,7 @@ function percent(v){return v===null||v===undefined?"—":Number(v).toLocaleStrin
 function date(v){return typeof v==="string"?v.split("-").reverse().join("."):"—"}
 function btn(text,fn,cls="mini",title,ico){const b=el("button",undefined,cls);b.type="button";if(ico)b.append(icon(ico));if(text)b.append(document.createTextNode(text));if(title){b.title=title;b.setAttribute("aria-label",title)}b.addEventListener("click",fn);return b}
 function td(tr,text,cls){let t=el("td",text,cls);tr.append(t);return t}
-function renderRecord(r){const tr=el("tr"),group=r.subject_type==="group";let rc=td(tr),recipient=el("div",undefined,"recipient"+(group?" group":"")),ri=el("span",undefined,"recipient-icon"),rt=el("div");ri.append(icon(group?"group":"player"));rt.append(el("strong",r.player_nick),el("small",group?"Группировка":"Игрок"));recipient.append(ri,rt);rc.append(recipient);if(group&&playerOnly(state.category))rt.append(el("small","Старая запись · уточнить игрока","record-legacy"));if(state.category!=="cases"){let purchase=td(tr,undefined,"purchase-cell");purchase.append(el("span",r.product_name||"Не указано",r.product_name?"":"muted"));if(state.category==="houses")purchase.append(el("small",HOUSE_TYPES[r.house_type]||"Подкатегория не выбрана"));}if(state.subject!=="group"){td(tr,group?"—":r.discord||"—");td(tr,group?"—":r.steamid||"—","steam")}td(tr,date(r.paid_from),"nowrap");let end=td(tr,date(r.paid_to),"nowrap paid-end");const today=state.today||new Date().toLocaleDateString("sv-SE");let payment=r.paid_to<today?"expired":r.paid_from<=today?"active":"pending";tr.classList.add("record-"+payment);const paymentLabel={active:temporaryView()?"Действует":"Оплачено",expired:"Просрочено",pending:"Ожидает начала срока"}[payment];end.title=paymentLabel;end.setAttribute("aria-label",date(r.paid_to)+" — "+paymentLabel);if(financialView()){td(tr,money(r.amount),"money");let sd=td(tr,percent(r.discount_percent),"money");if(r.legacy_discount!=null)sd.append(el("div","Уточнить","legacy-flag"));td(tr,money(r.payable),"money payable")}td(tr,r.note||"—","note");if(financialView()){let c=td(tr);if(r.receipt_name){let a=el("a",undefined,"receipt-link");a.href=apiUrl("/api/records/"+r.id+"/receipt");a.title=r.receipt_name;a.download="";a.append(icon("download"),document.createTextNode("Чек"));if(nativeBridge)a.addEventListener("click",async e=>{e.preventDefault();try{await nativeCall({type:"receipt",recordId:r.id})}catch(err){msg("listMsg",err.message)}});c.append(a)}else c.textContent="—"}let cell=td(tr),actions=el("div",undefined,"actions");let editBtn=btn("",()=>openRecord(r),"mini icon-only","Редактировать","edit");editBtn.disabled=!state.recordSchema;actions.append(editBtn,btn("",()=>openDelete(r),"mini icon-only remove","Удалить","trash"));cell.append(actions);return tr}
+function renderRecord(r){const tr=el("tr"),group=r.subject_type==="group";let rc=td(tr),recipient=el("div",undefined,"recipient"+(group?" group":"")),ri=el("span",undefined,"recipient-icon"),rt=el("div");ri.append(icon(group?"group":"player"));rt.append(el("strong",r.player_nick),el("small",group?"Группировка":"Игрок"));recipient.append(ri,rt);rc.append(recipient);if(group&&playerOnly(state.category))rt.append(el("small","Старая запись · уточнить игрока","record-legacy"));if(state.category!=="cases"){let purchase=td(tr,undefined,"purchase-cell");purchase.append(el("span",r.product_name||"Не указано",r.product_name?"":"muted"));if(state.category==="houses")purchase.append(el("small",HOUSE_TYPES[r.house_type]||"Подкатегория не выбрана"));}if(state.subject!=="group"){td(tr,group?"—":r.discord||"—");td(tr,group?"—":r.steamid||"—","steam")}td(tr,date(r.paid_from),"nowrap");let end=td(tr,date(r.paid_to),"nowrap paid-end");const today=state.today||new Date().toLocaleDateString("sv-SE");let tomorrow=state.tomorrow||today;let payment=r.paid_to<today?"expired":r.paid_to<=tomorrow?"warning":r.paid_from<=today?"active":"pending";tr.classList.add("record-"+payment);const paymentLabel={active:temporaryView()?"Действует":"Оплачено",expired:"Просрочено",warning:"Срок истекает сегодня или завтра",pending:"Ожидает начала срока"}[payment];end.title=paymentLabel;end.setAttribute("aria-label",date(r.paid_to)+" — "+paymentLabel);if(financialView()){td(tr,money(r.amount),"money");let sd=td(tr,percent(r.discount_percent),"money");if(r.legacy_discount!=null)sd.append(el("div","Уточнить","legacy-flag"));td(tr,money(r.payable),"money payable")}td(tr,r.note||"—","note");if(financialView()){let c=td(tr);if(r.receipt_name){let a=el("a",undefined,"receipt-link");a.href=apiUrl("/api/records/"+r.id+"/receipt");a.title=r.receipt_name;a.download="";a.append(icon("download"),document.createTextNode("Чек"));if(nativeBridge)a.addEventListener("click",async e=>{e.preventDefault();try{await nativeCall({type:"receipt",recordId:r.id})}catch(err){msg("listMsg",err.message)}});c.append(a)}else c.textContent="—"}let cell=td(tr),actions=el("div",undefined,"actions");let editBtn=btn("",()=>openRecord(r),"mini icon-only","Редактировать","edit");editBtn.disabled=!state.recordSchema;actions.append(editBtn,btn("",()=>openDelete(r),"mini icon-only remove","Удалить","trash"));cell.append(actions);return tr}
 async function loadRecords(){if(state.view!=="records")return;const req=++state.request;msg("listMsg");header();$("reloadBtn").disabled=true;$("prev").disabled=true;$("next").disabled=true;try{const q=new URLSearchParams({category:state.category,subject:state.subject,q:$("search").value,page:state.page});if(state.category==="houses"&&state.house!=="all"&&state.recordSchema)q.set("house_type",state.house);if(state.category==="cases"&&state.caseType!=="all"&&state.recordSchema)q.set("case_type",state.caseType);const d=await api("/api/records?"+q);if(req!==state.request||state.view!=="records")return;state.total=d.total;state.per=d.per_page;if(!d.records.length&&state.page>1){state.page=Math.max(1,Math.ceil(d.total/state.per));return loadRecords()}$("recordBody").replaceChildren(...d.records.map(renderRecord));show("emptyList",!d.records.length);$("total").textContent=d.total;$("pageInfo").textContent="Страница "+state.page+" из "+Math.max(1,Math.ceil(d.total/state.per));$("prev").disabled=state.page===1;$("next").disabled=state.page*state.per>=d.total;connected(true);if(!state.recordSchema)msg("listMsg",UPDATE_NOTICE)}catch(e){if(req===state.request){msg("listMsg",e.message);connected(false)}}finally{if(req===state.request)$("reloadBtn").disabled=false}}
 function updateSubject(){const f=$("recordForm").elements,group=f.subject_type.value==="group";show("playerFields",!group);f.discord.disabled=group;f.discord.required=!group;f.steamid.disabled=group;f.steamid.required=!group;$("subjectLabel").textContent=group?"Название группировки":"Ник в игре";f.player_nick.placeholder=group?"Название группировки":"Ник игрока"}
 function scaledDecimal(v,maxDigits){let s=String(v).trim().replace(",",".");if(!new RegExp("^[0-9]{1,"+maxDigits+"}(?:\\.[0-9]{1,2})?$").test(s))return null;let [a,b=""]=s.split(".");return BigInt(a)*100n+BigInt((b+"00").slice(0,2))}
@@ -166,12 +182,19 @@ $("auditNav").addEventListener("click",()=>{setView("audit","Журнал дей
 $("reloadUsers").addEventListener("click",loadUsers);$("reloadAudit").addEventListener("click",loadAudit);
 $("loginTab").addEventListener("click",()=>setMode(false));$("registerTab").addEventListener("click",()=>setMode(true));
 $("authForm").addEventListener("submit",async e=>{e.preventDefault();let b=$("authSubmit"),form=e.currentTarget,reg=state.reg;b.disabled=true;$("loginTab").disabled=true;$("registerTab").disabled=true;msg("authMsg");try{await checkServer();const d=await api(reg?"/api/register":"/api/login","POST",values(form));if(reg){form.reset();setMode(false);msg("authMsg",d.message,true)}else{form.reset();await enter()}}catch(e){msg("authMsg",e.message)}finally{b.disabled=false;$("loginTab").disabled=false;$("registerTab").disabled=false}});
-$("logoutBtn").addEventListener("click",async()=>{try{await api("/api/logout","POST",{});goAuth()}catch(e){alert(e.message)}});
+$("logoutBtn").addEventListener("click",async()=>{try{if(nativeBridge)await backgroundAction("logout");await api("/api/logout","POST",{});goAuth()}catch(e){alert(e.message)}});
 $("addBtn").addEventListener("click",()=>openRecord());$("reloadBtn").addEventListener("click",()=>{void refreshAlerts();loadRecords()});
 $("search").addEventListener("input",()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{state.page=1;loadRecords()},250)});
 $("prev").addEventListener("click",()=>{state.page--;loadRecords()});$("next").addEventListener("click",()=>{state.page++;loadRecords()});
 document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>$(b.dataset.close).close()));
-$("accountBtn").addEventListener("click",()=>{$("passwordForm").reset();msg("passwordMsg");$("accountDialog").showModal()});
-$("passwordForm").addEventListener("submit",async e=>{e.preventDefault();const form=e.currentTarget,b=form.querySelector('[type=submit]');b.disabled=true;try{await api("/api/password","POST",values(form));form.reset();msg("passwordMsg","Пароль изменён.",true)}catch(e){msg("passwordMsg",e.message)}finally{b.disabled=false}});
+let backgroundEnabled=false;
+async function backgroundAction(action){
+  if(!nativeBridge)return;
+  try{const r=await nativeCall({type:"background",action});backgroundEnabled=!!r.enabled;$("backgroundStatus").textContent=r.message||(backgroundEnabled?"Включены · каждые 3 часа":"Выключены");$("backgroundToggle").textContent=backgroundEnabled?"Отключить":"Включить";return r}
+  catch(e){$("backgroundStatus").textContent=e.message;show("backgroundSettings",true)}
+}
+$("backgroundToggle").addEventListener("click",async()=>{const b=$("backgroundToggle");b.disabled=true;try{await backgroundAction(backgroundEnabled?"disable":"enable")}finally{b.disabled=false}});
+$("accountBtn").addEventListener("click",()=>{$("passwordForm").reset();msg("passwordMsg");show("backgroundSettings",!!nativeBridge);$("accountDialog").showModal();if(nativeBridge)void backgroundAction("status")});
+$("passwordForm").addEventListener("submit",async e=>{e.preventDefault();const form=e.currentTarget,b=form.querySelector('[type=submit]');b.disabled=true;try{await api("/api/password","POST",values(form));form.reset();msg("passwordMsg","Пароль изменён.",true);if(nativeBridge)void backgroundAction("auto")}catch(e){msg("passwordMsg",e.message)}finally{b.disabled=false}});
 setMode(false);checkServer().then(enter).catch(e=>{goAuth();if(e.status!==401){msg("authMsg",e.message);show("checkConnection")}});
-setInterval(refreshAlerts,30000);
+setInterval(refreshAlerts,30000);setInterval(()=>{if(!nativeBridge&&state.me&&Date.now()-lastIsland>=10800000)showOverdueOnLogin()},60000);
