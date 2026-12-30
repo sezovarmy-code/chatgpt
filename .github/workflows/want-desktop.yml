@@ -39,7 +39,7 @@ jobs:
           exit $p.ExitCode
       - uses: actions/upload-artifact@v4
         with:
-          name: WANT-v1.2.15-win-x64
+          name: WANT-v1.2.16-win-x64
           path: out/*
           retention-days: 7
   ui:
@@ -60,6 +60,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: WANT-v1.2.15-ui-preview
+          name: WANT-v1.2.16-ui-preview
           path: want121_*.png
           retention-days: 7
