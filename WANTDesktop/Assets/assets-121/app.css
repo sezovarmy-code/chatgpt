@@ -140,3 +140,12 @@
 .avatar-remove:hover { color:#f0b3b3 }
 .avatar-remove:disabled { opacity:.5;cursor:default }
 .avatar-editor .message:empty { display:none }
+
+/* Profile avatar in access registry and supplied settings icon. */
+.account-settings { width:27px;height:27px;object-fit:contain;display:block;flex-shrink:0;border-radius:7px;opacity:.92 }
+.account:hover .account-settings { opacity:1 }
+.user-identity { display:flex;align-items:center;gap:12px;min-width:0 }
+.user-identity-text { min-width:0 }
+.user-identity-text strong { display:block;overflow-wrap:anywhere;line-height:1.35 }
+.user-identity .status-line { display:block;margin-top:3px }
+.user-avatar { width:34px;height:34px;border-radius:7px;font-size:13px }

@@ -8,12 +8,12 @@ const msg=(id,text="",ok=false)=>{$(id).textContent=text;$(id).classList.toggle(
 const statusNames={active:"Активен",pending:"Ожидает",disabled:"Отключён"};
 const actionNames={login:"Вход в систему",password_change:"Смена пароля",record_create:"Добавление записи",record_update:"Редактирование",record_delete:"Удаление записи",receipt_download:"Скачивание чека",access_update:"Изменение доступа"};
 let state={me:null,financial:false,senior:false,manage:false,categories:[],roles:[],category:"cars",subject:"all",house:"all",caseType:"all",sub:"",expanded:null,alerts:{},today:null,tomorrow:null,recordSchema:false,page:1,total:0,per:10,view:"records",reg:false,edit:null,userEdit:null,delete:null,request:0};
-let searchTimer;
+let searchTimer,usersAvatarWork=null;
 function roleChip(role,name){return el("span",name,"role-chip role-"+role)}
 function connected(ok,text=ok?"Подключено":"Ошибка связи"){$("serverState").textContent=text;document.querySelector(".connection").classList.toggle("offline",!ok)}
 function apiUrl(path){const pos=path.indexOf("?"),route=pos===-1?path:path.slice(0,pos),query=pos===-1?"":path.slice(pos+1);return "api.php?route="+encodeURIComponent(route)+(query?"&"+query:"")}
 const nativeBridge=window.chrome&&window.chrome.webview?window.chrome.webview:null;
-const RELEASE="1.2.12";
+const RELEASE="1.2.13";
 const HOUSE_TYPES={deribas:"Комнаты на деребасе",rublevka:"Дома на рублёвке",camp:"Сталкерские лагери"};
 const CASE_TYPES={osa:"Оса",kiparis:"Кипарис",split:"Сплит",topaz:"Топаз",adamant:"Адамант"};
 const FACTIONS={"military":"Военные","military_stalkers":"Военсталы","village_guard":"Охрана Деревни","neutral":"Нейтралы","clear_sky":"Чистое Небо","renegades":"Ренегаты","duty":"Долг","freedom":"Свобода","bar":"Люди Бара","scientists":"Учёные","mercenaries":"Наёмники","alpha":"Альфа наёмники","sin":"Грех","monolith":"Монолит"};
@@ -28,13 +28,13 @@ let nativeSeq=0;const nativePending=new Map();
 if(nativeBridge)nativeBridge.addEventListener("message",event=>{const d=event.data;if(!d||typeof d.id!=="number")return;const p=nativePending.get(d.id);if(!p)return;nativePending.delete(d.id);clearTimeout(p.timer);if(d.error){const e=Error(d.error);e.status=d.status||0;p.reject(e)}else p.resolve(d)});
 function nativeCall(message){return new Promise((resolve,reject)=>{let id=++nativeSeq,timer=setTimeout(()=>{nativePending.delete(id);reject(Error("Сервер не ответил вовремя."))},70000);nativePending.set(id,{resolve,reject,timer});nativeBridge.postMessage({...message,id})})}
 async function api(path,method="GET",body){let resStatus,d;try{if(nativeBridge){let r=await nativeCall({type:"api",path,method,body:body===undefined?null:body});resStatus=r.status;d=r.data}else{let opt={method,credentials:"same-origin",headers:{"X-WANT-Request":"1"}};if(body!==undefined){opt.headers["Content-Type"]="application/json";opt.body=JSON.stringify(body)}let res=await fetch(apiUrl(path),opt);resStatus=res.status;try{d=await res.json()}catch{throw Error("Сервер вернул некорректный ответ.")}}}catch(e){if(e.status===401&&state.me){goAuth();msg("authMsg","Сессия истекла. Войдите снова.")}throw e instanceof Error?e:Error("Нет связи с сервером.")}if(resStatus<200||resStatus>=300){if(resStatus===401&&state.me){goAuth();msg("authMsg","Сессия истекла. Войдите снова.")}const e=Error(d?.error||"Ошибка сервера.");e.status=resStatus;throw e}return d}
-async function checkServer(){const d=await api("/api/health");if(d.status!=="ok"||![RELEASE,"1.2.11","1.2.10","1.2.9"].includes(d.version))throw Error("Версия сервера "+(d.version||"неизвестна")+". Требуется полный комплект WANT "+RELEASE+".");return d}
+async function checkServer(){const d=await api("/api/health");if(d.status!=="ok"||![RELEASE,"1.2.12","1.2.11","1.2.10","1.2.9"].includes(d.version))throw Error("Версия сервера "+(d.version||"неизвестна")+". Требуется полный комплект WANT "+RELEASE+".");return d}
 $("checkConnection").addEventListener("click",async()=>{const b=$("checkConnection");b.disabled=true;msg("authMsg","Проверка HTTPS, API и MySQL…",true);try{const d=await checkServer();msg("authMsg","HTTPS, API и MySQL доступны. Сервер "+d.version+".",true)}catch(e){msg("authMsg",e.message)}finally{b.disabled=false}});
 function values(form){return Object.fromEntries(new FormData(form).entries())}
 function setMode(reg){state.reg=reg;show("loginTab",reg);show("registerTab",!reg);$("authTitle").textContent=reg?"Создать аккаунт":"Войти в аккаунт";$("authSubmit").textContent=reg?"Регистрация":"Вход";$("authForm").elements.password.autocomplete=reg?"new-password":"current-password";msg("authMsg");show("checkConnection",false)}
-function goAuth(){dismissOverdue(true);state.me=null;resetAvatar();state.financial=false;state.senior=false;state.manage=false;state.roles=[];state.categories=[];state.alerts={};state.expanded=null;state.edit=null;state.userEdit=null;state.delete=null;state.request++;show("workspace",false);show("auth");document.querySelectorAll("dialog[open]").forEach(d=>d.close());["recordBody","recordHead","usersBody","auditBody"].forEach(id=>$(id).replaceChildren());$("recordForm").reset();$("receiptHint").textContent="PDF, PNG, JPG, JPEG — до 10 МБ.";$("deleteText").textContent="";show("financeFields",false);$("authForm").reset();setMode(false)}
+function goAuth(){clearUserAvatarWork();dismissOverdue(true);state.me=null;resetAvatar();state.financial=false;state.senior=false;state.manage=false;state.roles=[];state.categories=[];state.alerts={};state.expanded=null;state.edit=null;state.userEdit=null;state.delete=null;state.request++;show("workspace",false);show("auth");document.querySelectorAll("dialog[open]").forEach(d=>d.close());["recordBody","recordHead","usersBody","auditBody"].forEach(id=>$(id).replaceChildren());$("recordForm").reset();$("receiptHint").textContent="PDF, PNG, JPG, JPEG — до 10 МБ.";$("deleteText").textContent="";show("financeFields",false);$("authForm").reset();setMode(false)}
 async function enter(){const d=await api("/api/me");state.me=d.user;state.financial=d.financial;state.senior=d.senior===true;state.manage=d.manage_users===true;state.recordSchema=d.record_schema===7;state.alerts=d.alerts||{};state.today=d.today||null;state.tomorrow=d.tomorrow||null;state.categories=d.categories;state.roles=d.roles;state.category=d.categories[0].id;state.expanded=null;state.page=1;state.view="records";show("auth",false);show("workspace");$("userNick").textContent=d.user.nickname;$("userRole").replaceChildren(roleChip(d.user.role,d.user.role_name));resetAvatar();void syncAvatar(d);renderNav();show("adminNav",state.senior);show("usersNav",state.manage);show("auditNav",state.senior);show("financeFields",state.financial);$("roleNote").textContent=state.financial?"Стоимость, скидка и чеки доступны согласно вашей роли.":"Финансовая информация скрыта согласно вашей роли.";selectCategory(state.category);showOverdueOnLogin();if(nativeBridge)void backgroundAction("auto")}
-function setView(view,title,desc){state.view=view;state.request++;$("pageTitle").textContent=title;$("breadcrumb").textContent=title;$("pageDesc").textContent=desc;$("pageIcon").replaceChildren(icon(view==="records"?state.category:view==="users"?"users":"audit"));show("recordsPanel",view==="records");show("usersPanel",view==="users");show("auditPanel",view==="audit");show("addBtn",view==="records");$("addBtn").disabled=!state.recordSchema;document.querySelectorAll(".nav").forEach(n=>n.classList.remove("active"))}
+function setView(view,title,desc){clearUserAvatarWork();state.view=view;state.request++;$("pageTitle").textContent=title;$("breadcrumb").textContent=title;$("pageDesc").textContent=desc;$("pageIcon").replaceChildren(icon(view==="records"?state.category:view==="users"?"users":"audit"));show("recordsPanel",view==="records");show("usersPanel",view==="users");show("auditPanel",view==="audit");show("addBtn",view==="records");$("addBtn").disabled=!state.recordSchema;document.querySelectorAll(".nav").forEach(n=>n.classList.remove("active"))}
 function subcategories(cat){
   if(cat==="factions")return [];
   const map=cat==="houses"?HOUSE_TYPES:cat==="cases"?CASE_TYPES:SUBJECT_TYPES;
@@ -181,7 +181,59 @@ $("confirmDelete").addEventListener("click",async()=>{const b=$("confirmDelete")
 function rolePreview(){const role=Number($("userForm").elements.role.value);$("rolePreview").replaceChildren(roleChip(role,state.roles[role]||""))}
 function openUser(u){state.userEdit=u;msg("userMsg");$("userDialogTitle").textContent=u.nickname;let f=$("userForm").elements;let own=u.id===state.me.id;f.role.replaceChildren(...state.roles.map((r,i)=>{let o=el("option",r);o.value=i;o.disabled=own&&i<7;return o}));f.role.value=u.role;f.status.value=u.status==="pending"?"active":u.status;f.status.disabled=own;rolePreview();$("userDialog").showModal()}
 $("userForm").elements.role.addEventListener("change",rolePreview);
-async function loadUsers(){msg("usersMsg");try{let d=await api("/api/users");if(state.view!=="users")return;$("usersBody").replaceChildren(...d.users.map(u=>{const tr=el("tr");let nick=td(tr,u.nickname,"player");if(u.id===state.me.id)nick.append(el("span","Вы","status status-line"));td(tr,u.steamid,"steam");td(tr).append(roleChip(u.role,u.role_name));td(tr).append(el("span",statusNames[u.status]||"Неизвестен","status "+u.status));td(tr,undefined,"user-action-cell").append(btn(u.status==="pending"?"Подтвердить":"Изменить",()=>openUser(u),"mini user-action"+(u.status==="pending"?" approve-action":""),u.status==="pending"?"Подтвердить заявку":"Изменить доступ",u.status==="pending"?"check":"edit"));return tr}))}catch(e){msg("usersMsg",e.message)}}
+// Fetch only visible avatars, four at a time; the user list stays small even with many admins.
+function clearUserAvatarWork(){
+  if(!usersAvatarWork)return;
+  usersAvatarWork.observer?.disconnect();usersAvatarWork.queue.length=0;usersAvatarWork=null;
+}
+function loadVisibleUserAvatars(items,req){
+  if(!items.length)return;
+  const work={queue:[],active:0,observer:null};usersAvatarWork=work;
+  const current=()=>usersAvatarWork===work&&state.request===req&&state.view==="users"&&state.manage;
+  function pump(){
+    while(current()&&work.active<4&&work.queue.length){
+      const {node,u}=work.queue.shift();if(!node.isConnected)continue;
+      work.active++;
+      void (async()=>{
+        try{
+          const d=await api("/api/users/"+u.id+"/avatar");
+          if(current()&&node.isConnected&&validAvatarRevision(d.avatar_revision)&&d.avatar_revision!==null&&validAvatarData(d.image))paintAvatarNode(node,d.image,u.nickname);
+        }catch{/* Leave the initial on a failed or revoked image read. */}
+        finally{work.active--;pump()}
+      })();
+    }
+  }
+  const byNode=new Map(items.map(item=>[item.node,item]));
+  if(typeof IntersectionObserver==="function"){
+    work.observer=new IntersectionObserver(entries=>{
+      if(!current())return;
+      for(const entry of entries)if(entry.isIntersecting&&byNode.has(entry.target)){
+        work.queue.push(byNode.get(entry.target));byNode.delete(entry.target);work.observer.unobserve(entry.target);
+      }
+      pump();
+    },{rootMargin:"80px"});
+    for(const {node} of items)work.observer.observe(node);
+  }else{work.queue.push(...items);pump()}
+}
+async function loadUsers(){
+  if(state.view!=="users"||!state.manage)return;
+  clearUserAvatarWork();const req=++state.request;msg("usersMsg");
+  try{
+    const d=await api("/api/users");if(req!==state.request||state.view!=="users"||!state.manage)return;
+    const items=[];
+    $("usersBody").replaceChildren(...d.users.map(u=>{
+      const tr=el("tr"),nick=td(tr,undefined,"player"),identity=el("div",undefined,"user-identity"),avatar=el("span",undefined,"avatar user-avatar"),name=el("div",undefined,"user-identity-text");
+      paintAvatarNode(avatar,null,u.nickname);name.append(el("strong",u.nickname));
+      if(u.id===state.me.id)name.append(el("span","Вы","status status-line"));
+      identity.append(avatar,name);nick.append(identity);
+      if(Number.isSafeInteger(u.id)&&u.id>0&&validAvatarRevision(u.avatar_revision)&&u.avatar_revision!==null)items.push({node:avatar,u});
+      td(tr,u.steamid,"steam");td(tr).append(roleChip(u.role,u.role_name));td(tr).append(el("span",statusNames[u.status]||"Неизвестен","status "+u.status));
+      td(tr,undefined,"user-action-cell").append(btn(u.status==="pending"?"Подтвердить":"Изменить",()=>openUser(u),"mini user-action"+(u.status==="pending"?" approve-action":""),u.status==="pending"?"Подтвердить заявку":"Изменить доступ",u.status==="pending"?"check":"edit"));
+      return tr;
+    }));
+    loadVisibleUserAvatars(items,req);
+  }catch(e){if(req===state.request&&state.view==="users")msg("usersMsg",e.message)}
+}
 $("userForm").addEventListener("submit",async e=>{e.preventDefault();const f=values(e.currentTarget),b=e.currentTarget.querySelector('[type=submit]');b.disabled=true;try{let d=await api("/api/users/"+state.userEdit.id,"PUT",{role:Number(f.role),status:f.status||"active"});$("userDialog").close();if(d.reauth){goAuth();msg("authMsg","Роль изменена. Войдите снова.",true)}else loadUsers()}catch(e){msg("userMsg",e.message)}finally{b.disabled=false}});
 async function loadAudit(){msg("auditMsg");try{let d=await api("/api/audit");if(state.view!=="audit")return;$("auditBody").replaceChildren(...d.events.map(a=>{let tr=el("tr");td(tr,a.created_at,"nowrap");td(tr,a.actor||"—");td(tr,actionNames[a.action]||a.action);td(tr,a.target);return tr}))}catch(e){msg("auditMsg",e.message)}}
 $("usersNav").addEventListener("click",()=>{setView("users","Допуски администрации","Подтверждение заявок и назначение ролей.");state.expanded=null;renderNav();$("usersNav").classList.add("active");loadUsers()});
@@ -204,9 +256,10 @@ $("backgroundToggle").addEventListener("click",async()=>{const b=$("backgroundTo
 // Account avatar: server-backed, with an independent preview and save flow.
 function newAvatarState(){return {supported:false,revision:undefined,image:null,pending:null,busy:false,fetching:false,epoch:0}}
 let avatarState=newAvatarState();
-function paintAvatar(id,data){
-  const node=$(id);node.replaceChildren();
-  const initial=Array.from(state.me?.nickname||"W")[0].toUpperCase();
+function paintAvatar(id,data){paintAvatarNode($(id),data,state.me?.nickname)}
+function paintAvatarNode(node,data,nickname){
+  node.replaceChildren();
+  const initial=Array.from(nickname||"W")[0].toUpperCase();
   if(!data){node.textContent=initial;return}
   const img=el("img");img.alt="Аватарка";img.draggable=false;
   img.addEventListener("error",()=>{if(node.contains(img))node.textContent=initial},{once:true});
@@ -263,6 +316,7 @@ async function changeAvatar(remove=false){
     if(!validAvatarRevision(result.avatar_revision)||(remove?result.avatar_revision!==null:result.avatar_revision===null))throw Error("Не удалось сохранить аватарку.");
     a.revision=result.avatar_revision;a.image=remove?null:image;a.pending=null;
     msg("avatarMsg",remove?"Аватарка удалена.":"Аватарка сохранена.",true);
+    if(state.view==="users")void loadUsers();
   }catch(e){if(avatarState===a)msg("avatarMsg",e.message)}
   finally{a.busy=false;a.epoch++;if(avatarState===a)renderAvatar()}
 }

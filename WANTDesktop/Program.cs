@@ -31,6 +31,8 @@ internal static class Program
                     throw new InvalidOperationException("API URL mismatch");
                 if (MainWindow.ApiAddress("/api/records?category=houses&house_type=rublevka") != "api.php?route=%2Fapi%2Frecords&category=houses&house_type=rublevka")
                     throw new InvalidOperationException("House API query mismatch");
+                if (MainWindow.ApiAddress("/api/users/42/avatar") != "api.php?route=%2Fapi%2Fusers%2F42%2Favatar")
+                    throw new InvalidOperationException("Managed avatar route rejected.");
                 try { MainWindow.ApiAddress("https://example.com/"); throw new InvalidOperationException("Bad URL accepted"); }
                 catch (ArgumentException) { }
                 Environment.ExitCode = 0;
@@ -71,8 +73,8 @@ internal static class Program
 internal sealed class MainWindow : Form
 {
     const string Origin = "https://want-tools.site";
-    const string LocalOrigin = "https://want-1212.internal";
-    static readonly Regex Route = new(@"^/api/(?:me|health|login|register|logout|password|avatar|audit|users(?:/[1-9][0-9]{0,17})?|records(?:/[1-9][0-9]{0,17}(?:/receipt)?)?)$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    const string LocalOrigin = "https://want-1213.internal";
+    static readonly Regex Route = new(@"^/api/(?:me|health|login|register|logout|password|avatar|audit|users(?:/[1-9][0-9]{0,17}(?:/avatar)?)?|records(?:/[1-9][0-9]{0,17}(?:/receipt)?)?)$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
     static readonly string[] Assets = { "index.html", "assets-121/app.css", "assets-121/app.js", "assets-121/icons.svg", "assets-121/logo.webp", "assets-121/favicon.ico", "assets-121/custom-cars.webp", "assets-121/custom-houses.webp", "assets-121/custom-sets.webp", "assets-121/custom-weapons.webp", "assets-121/custom-cases.webp", "assets-121/custom-users.webp", "assets-121/custom-audit.webp", "assets-121/custom-empty.webp", "assets-121/custom-player.webp", "assets-121/custom-group.webp", "assets-121/custom-overdue.webp", "assets-121/record-created.mp3", "assets-121/overdue-alert.mp3", "assets-121/custom-warning.webp", "assets-121/warning-alert.mp3", "assets-121/custom-factions.webp", "assets-121/role-button.webp", "assets-121/custom-edit.webp", "assets-121/custom-trash.webp", "assets-121/faction-military.webp", "assets-121/faction-military_stalkers.webp", "assets-121/faction-village_guard.webp", "assets-121/faction-neutral.webp", "assets-121/faction-clear_sky.webp", "assets-121/faction-renegades.webp", "assets-121/faction-duty.webp", "assets-121/faction-freedom.webp", "assets-121/faction-bar.webp", "assets-121/faction-scientists.webp", "assets-121/faction-mercenaries.webp", "assets-121/faction-alpha.webp", "assets-121/faction-sin.webp", "assets-121/faction-monolith.webp" };
     readonly WebView2 view = new() { Dock = DockStyle.Fill };
     readonly CookieContainer cookies = new();
@@ -86,7 +88,7 @@ internal sealed class MainWindow : Form
     {
         SessionStore.Restore(cookies);
         http = new HttpClient(ServerCertificateTrust.CreateHandler(cookies)){BaseAddress=new Uri(Origin+"/"),Timeout=TimeSpan.FromSeconds(55),MaxResponseContentBufferSize=20*1024*1024};
-        Text = "WANT 1.2.12 — Noosfera Tool";
+        Text = "WANT 1.2.13 — Noosfera Tool";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(920, 640);
         Size = new Size(1450, 900);
@@ -116,7 +118,7 @@ internal sealed class MainWindow : Form
         {
             ValidateEmbeddedAssets();
             string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Noosfera", "WANT");
-            string ui = Path.Combine(root, "ui-1.2.12");
+            string ui = Path.Combine(root, "ui-1.2.13");
             Directory.CreateDirectory(ui);
             var asm = Assembly.GetExecutingAssembly();
             foreach (var path in Assets)
@@ -138,7 +140,7 @@ internal sealed class MainWindow : Form
             web.Settings.IsStatusBarEnabled = false;
             web.Settings.AreBrowserAcceleratorKeysEnabled = false;
             web.Settings.IsWebMessageEnabled = true;
-            web.SetVirtualHostNameToFolderMapping("want-1212.internal", ui, CoreWebView2HostResourceAccessKind.DenyCors);
+            web.SetVirtualHostNameToFolderMapping("want-1213.internal", ui, CoreWebView2HostResourceAccessKind.DenyCors);
             web.NavigationStarting += (_, e) =>
             {
                 if (!AllowedLocal(e.Uri)) e.Cancel = true;
@@ -166,7 +168,7 @@ internal sealed class MainWindow : Form
     static bool AllowedLocal(string value)
     {
         return Uri.TryCreate(value, UriKind.Absolute, out var u) &&
-               u.Scheme == "https" && u.Host == "want-1212.internal" && u.IsDefaultPort && u.UserInfo.Length == 0 &&
+               u.Scheme == "https" && u.Host == "want-1213.internal" && u.IsDefaultPort && u.UserInfo.Length == 0 &&
                u.AbsolutePath == "/index.html" && u.Query.Length == 0;
     }
 

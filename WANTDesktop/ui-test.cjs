@@ -4,7 +4,7 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
 (async()=>{
  const b=await chromium.launch({channel:'msedge',headless:true,args:['--no-sandbox','--autoplay-policy=no-user-gesture-required']});
  const p=await b.newPage({viewport:{width:1600,height:900}});
- let avatarSchema=1,avatarRevision=null,avatarImage=null,avatarReads=0,avatarSerial=0;
+ let avatarSchema=1,avatarRevision=null,avatarImage=null,avatarReads=0,avatarSerial=0,managedReads=[];
  let role=7,recordSchema=7,serverVersion='1.2.9',authenticated=false,submitted,failCreate=false,failed=[],errors=[],requests=[];
  const base={subject_type:'player',player_nick:'Тест',discord:'demo',steamid:'76561198000000000',paid_from:'2000-01-01',paid_to:'2099-01-01',note:'',amount:'100',discount_percent:'0',payable:'100'};
  let records=[
@@ -16,6 +16,8 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
  ];
  p.on('pageerror',e=>errors.push(e.message));p.on('requestfailed',q=>{if(q.failure()?.errorText!=='net::ERR_ABORTED')failed.push(q.url())});
  const factions={"military": "Военные", "military_stalkers": "Военсталы", "village_guard": "Охрана Деревни", "neutral": "Нейтралы", "clear_sky": "Чистое Небо", "renegades": "Ренегаты", "duty": "Долг", "freedom": "Свобода", "bar": "Люди Бара", "scientists": "Учёные", "mercenaries": "Наёмники", "alpha": "Альфа наёмники", "sin": "Грех", "monolith": "Монолит"};
+ const otherAvatar='iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAIAAADTED8xAAACwUlEQVR4nO3TMQ0AMAzAsGIZhVEYf0yD0SOWDCBP5twHWbNeAIsMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYA0A5BmANIMQJoBSDMAaQYgzQCkGYC0D8SoCPj9s/vnAAAAAElFTkSuQmCC';
+ const otherRevision='a'.repeat(32);
  const roles=['Junior Content Administrator','Middle Content Administrator','Senior Content Administrator','Junior Administrator','Middle Administrator','Senior Administrator','Community Manager','Team Leader','Project Owner'];
  let adminUsers=[{id:1,nickname:'Север',steamid:'76561198000000000',role:7,status:'active'},{id:2,nickname:'Туман',steamid:'76561198000000001',role:3,status:'active'},{id:3,nickname:'Ворон',steamid:'76561198000000002',role:6,status:'active'},{id:4,nickname:'Гранит',steamid:'76561198000000003',role:6,status:'pending'},{id:5,nickname:'Лис',steamid:'76561198000000004',role:0,status:'disabled'}];
  // Include every role color in the preview and regression check.
@@ -51,7 +53,14 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
     const page=Number(u.searchParams.get('page'));response={total:rs.length,per_page:10,records:rs.slice((page-1)*10,page*10).map(x=>{if(!x.is_temporary&&role>=3)return x;const {amount,discount_percent,payable,receipt_name,...rest}=x;return rest})};
    }
    else if(api==='/api/records/11'&&method==='DELETE'){records=records.filter(x=>x.id!==11);response={ok:true}}
-   else if(api==='/api/users')response={users:adminUsers.map(x=>({...x,role_name:roles[x.role]}))};
+   else if(/^\/api\/users\/[0-9]+\/avatar$/.test(api)){
+    if(!authenticated||role<7)return r.fulfill({status:403,json:{error:'Нет доступа'}});
+    const id=Number(api.split('/')[3]);managedReads.push(id);response=id===2?{avatar_revision:otherRevision,image:otherAvatar}:id===1?{avatar_revision:avatarRevision,image:avatarImage}:{avatar_revision:null,image:null};
+   }
+   else if(api==='/api/users'){
+    if(!authenticated||role<7)return r.fulfill({status:403,json:{error:'Нет доступа'}});
+    response={users:adminUsers.map(x=>({...x,role_name:roles[x.role],...(avatarSchema?{avatar_revision:x.id===2?otherRevision:x.id===1?avatarRevision:null}:{})}))};
+   }
    else if(api==='/api/users/4'&&method==='PUT'){const v=r.request().postDataJSON();adminUsers=adminUsers.map(x=>x.id===4?{...x,...v}:x);response={ok:true,reauth:false}}
    else if(api==='/api/audit')response={events:[]};
    else response={ok:true};
@@ -91,7 +100,7 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
  await p.screenshot({path:'want121_subalerts.png'});
  await cat('cars');await p.locator('#emptyList').waitFor({state:'visible'});
  assert(await p.locator('#subjectFilters,#houseFilters').count()===0,'Old top filters exist');
- assert((await p.locator('.version').innerText())==='WebTool by Sever · 1.2.12','Footer');
+ assert((await p.locator('.version').innerText())==='WebTool by Sever · 1.2.13','Footer');
  await p.locator('#addBtn').click();assert(await p.locator('#playerChoice').isVisible()&&!await p.locator('#groupChoice').isVisible(),'Player subcategory permits group');assert(await p.locator('#groupChoice input').isDisabled(),'Group selector enabled');
  await p.locator('#recordDialog [data-close=recordDialog]').first().click();
  assert(await p.locator('[data-category=weapons] .nav-alert:not(.nav-warning)').isVisible(),'Overdue alert absent on other category');
@@ -202,6 +211,14 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
  assert(await p.locator('#usersBody .status.active').first().evaluate(x=>getComputedStyle(x).backgroundColor)==='rgba(0, 0, 0, 0)','Status label still filled');
  assert(await p.locator('#usersBody .status.pending').isVisible()&&await p.locator('#usersBody .status.disabled').isVisible(),'Distinct account states');
  await p.locator('#usersBody button.user-action img[src$="custom-edit.webp"]').first().evaluate(x=>x.decode());
+ const otherRow=p.locator('#usersBody tr').filter({hasText:'Туман'});await otherRow.locator('.user-avatar img').evaluate(x=>x.decode());
+ assert((await otherRow.locator('.user-avatar img').getAttribute('src')).endsWith(otherAvatar),'Correct foreign avatar');
+ const fallbackRow=p.locator('#usersBody tr').filter({hasText:'Ворон'});
+ assert(await fallbackRow.locator('.user-avatar').innerText()==='В','Fallback for user without avatar');
+ assert(managedReads.includes(2)&&!managedReads.includes(3),'Only users with avatars are fetched');
+ assert(await p.locator('#usersBody .user-avatar').count()===adminUsers.length,'All account identity avatars');
+ const settingsIcon=p.locator('#accountBtn img.account-settings');await settingsIcon.evaluate(x=>x.decode());
+ assert((await settingsIcon.getAttribute('src')).endsWith('custom-settings.webp'),'Supplied settings icon');
  await p.screenshot({path:'want121_access.png'});
  await p.getByRole('button',{name:'Изменить доступ'}).nth(1).click();
  assert(await p.locator('#userDialogTitle').innerText()==='Туман','Correct account edit');assert(await p.locator('#rolePreview .role-chip').evaluate(x=>getComputedStyle(x).backgroundImage.includes('role-button.webp')),'Role edit preview uses same template');await p.locator('#userDialog [data-close="userDialog"]').first().click();
@@ -241,8 +258,11 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
  avatarSchema=1;serverVersion='1.2.12';role=0;await p.reload();await p.locator('#workspace').waitFor({state:'visible'});await p.locator('#accountBtn').click();
  assert(await p.locator('#avatarEditor').isVisible(),'All roles may set avatar');
  await p.locator('#accountDialog [data-close=accountDialog]').first().click();
+ serverVersion='1.2.13';await p.reload();await p.locator('#workspace').waitFor({state:'visible'});
+ assert(!await p.locator('#usersNav').isVisible(),'No managed avatars or access registry for junior roles');
+ const denied=await p.evaluate(async()=>{const r=await fetch('api.php?route='+encodeURIComponent('/api/users/2/avatar'));return r.status});assert(denied===403,'Mock denies unauthorized foreign-avatar requests');
  role=0;recordSchema=3;await p.reload();await p.waitForFunction(()=>document.querySelector('#listMsg').textContent.includes('1.2.9'));assert(await p.locator('#addBtn').isDisabled(),'Old schema writes allowed');
  assert(!errors.length&&!failed.length,JSON.stringify({errors,failed}));
- console.log('PASS: navigation accordion, no group identity columns, house/case filters, overdue icon clears, sound after committed creation only, permissions, legacy API, custom lot action icons, flat access registry with working edit/approval, avatar upload/replace/reload/delete, old API and all-role support.');
+ console.log('PASS: navigation accordion, no group identity columns, house/case filters, overdue icon clears, sound after committed creation only, permissions, legacy API, custom lot action icons, flat access registry with working edit/approval, avatar upload/replace/reload/delete, old API and all-role support, authorized managed avatars, initials and settings icon.');
  await b.close();
 })().catch(e=>{console.error(e);process.exit(1)});
