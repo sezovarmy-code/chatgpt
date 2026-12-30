@@ -9,9 +9,9 @@
     <RootNamespace>Noosfera.Want</RootNamespace>
     <ApplicationIcon>WANT.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.2.13</Version>
-    <FileVersion>1.2.13.0</FileVersion>
-    <AssemblyVersion>1.2.13.0</AssemblyVersion>
+    <Version>1.2.14</Version>
+    <FileVersion>1.2.14.0</FileVersion>
+    <AssemblyVersion>1.2.14.0</AssemblyVersion>
     <Company>Noosfera</Company>
     <Product>WANT — Noosfera Tool</Product>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -27,6 +27,6 @@
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
     <EmbeddedResource Include="Assets\index.html"><LogicalName>WANT.Assets.index.html</LogicalName></EmbeddedResource>
-    <EmbeddedResource Include="Assets\assets-121\*"><LogicalName>WANT.Assets.assets-121.%(Filename)%(Extension)</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="Assets\assets-121\*" Exclude="Assets\assets-121\*.b64"><LogicalName>WANT.Assets.assets-121.%(Filename)%(Extension)</LogicalName></EmbeddedResource>
   </ItemGroup>
 </Project>

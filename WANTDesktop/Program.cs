@@ -24,6 +24,9 @@ internal static class Program
             try
             {
                 MainWindow.ValidateEmbeddedAssets();
+                int verify = Array.IndexOf(args, "--verify-ui");
+                if (verify >= 0 && verify+1 >= args.Length) throw new ArgumentException("Missing source directory");
+                MainWindow.SelfTestUiExtraction(verify >= 0 ? args[verify+1] : null);
                 ServerCertificateTrust.SelfTest();
                 BackgroundReminders.SelfTest();
                 SessionStore.SelfTest();
@@ -37,7 +40,7 @@ internal static class Program
                 catch (ArgumentException) { }
                 Environment.ExitCode = 0;
             }
-            catch { Environment.ExitCode = 1; }
+            catch (Exception ex) { try { File.WriteAllText(Path.Combine(Path.GetTempPath(), "WANT-self-test-error.txt"), ex.ToString()); } catch {} Environment.ExitCode = 1; }
             return;
         }
         if (args.Contains("--connection-test"))
@@ -73,9 +76,29 @@ internal static class Program
 internal sealed class MainWindow : Form
 {
     const string Origin = "https://want-tools.site";
-    const string LocalOrigin = "https://want-1213.internal";
+    const string LocalOrigin = "https://want-1214.internal";
     static readonly Regex Route = new(@"^/api/(?:me|health|login|register|logout|password|avatar|audit|users(?:/[1-9][0-9]{0,17}(?:/avatar)?)?|records(?:/[1-9][0-9]{0,17}(?:/receipt)?)?)$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
-    static readonly string[] Assets = { "index.html", "assets-121/app.css", "assets-121/app.js", "assets-121/icons.svg", "assets-121/logo.webp", "assets-121/favicon.ico", "assets-121/custom-cars.webp", "assets-121/custom-houses.webp", "assets-121/custom-sets.webp", "assets-121/custom-weapons.webp", "assets-121/custom-cases.webp", "assets-121/custom-users.webp", "assets-121/custom-audit.webp", "assets-121/custom-empty.webp", "assets-121/custom-player.webp", "assets-121/custom-group.webp", "assets-121/custom-overdue.webp", "assets-121/record-created.mp3", "assets-121/overdue-alert.mp3", "assets-121/custom-warning.webp", "assets-121/warning-alert.mp3", "assets-121/custom-factions.webp", "assets-121/role-button.webp", "assets-121/custom-edit.webp", "assets-121/custom-trash.webp", "assets-121/faction-military.webp", "assets-121/faction-military_stalkers.webp", "assets-121/faction-village_guard.webp", "assets-121/faction-neutral.webp", "assets-121/faction-clear_sky.webp", "assets-121/faction-renegades.webp", "assets-121/faction-duty.webp", "assets-121/faction-freedom.webp", "assets-121/faction-bar.webp", "assets-121/faction-scientists.webp", "assets-121/faction-mercenaries.webp", "assets-121/faction-alpha.webp", "assets-121/faction-sin.webp", "assets-121/faction-monolith.webp" };
+    // The resource manifest is the single source of truth for the local UI.
+    const string AssetPrefix = "WANT.Assets.assets-121.";
+    static readonly string[] RequiredAssets = { "index.html", "assets-121/app.css", "assets-121/app.js", "assets-121/custom-settings.webp" };
+    static string[] EmbeddedAssetPaths()
+    {
+        var names = Assembly.GetExecutingAssembly().GetManifestResourceNames();
+        var paths = new List<string> { "index.html" };
+        foreach (var resource in names.Where(name => name.StartsWith(AssetPrefix, StringComparison.Ordinal)))
+        {
+            string file = resource[AssetPrefix.Length..];
+            // Only direct, valid filenames are extracted, never a relative path.
+            if (file.EndsWith(".b64", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!Regex.IsMatch(file, @"^[A-Za-z0-9][A-Za-z0-9._-]*\.[A-Za-z0-9]+$") || file.Contains(".."))
+                throw new InvalidDataException("Invalid asset filename: " + file);
+            paths.Add("assets-121/" + file);
+        }
+        foreach (var required in RequiredAssets)
+            if (!paths.Contains(required, StringComparer.Ordinal))
+                throw new InvalidDataException("Required UI asset missing: " + required);
+        return paths.ToArray();
+    }
     readonly WebView2 view = new() { Dock = DockStyle.Fill };
     readonly CookieContainer cookies = new();
     readonly HttpClient http;
@@ -88,7 +111,7 @@ internal sealed class MainWindow : Form
     {
         SessionStore.Restore(cookies);
         http = new HttpClient(ServerCertificateTrust.CreateHandler(cookies)){BaseAddress=new Uri(Origin+"/"),Timeout=TimeSpan.FromSeconds(55),MaxResponseContentBufferSize=20*1024*1024};
-        Text = "WANT 1.2.13 — Noosfera Tool";
+        Text = "WANT 1.2.14 — Noosfera Tool";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(920, 640);
         Size = new Size(1450, 900);
@@ -105,11 +128,55 @@ internal sealed class MainWindow : Form
     public static void ValidateEmbeddedAssets()
     {
         var asm = Assembly.GetExecutingAssembly();
-        foreach (var path in Assets)
+        foreach (var path in EmbeddedAssetPaths())
         {
             using var stream = asm.GetManifestResourceStream(ResourceName(path)) ?? throw new InvalidDataException("Missing " + path);
             if (stream.Length == 0) throw new InvalidDataException("Empty " + path);
         }
+    }
+
+    static void ExtractEmbeddedAssets(string directory)
+    {
+        Directory.CreateDirectory(directory);
+        var asm = Assembly.GetExecutingAssembly();
+        foreach (var path in EmbeddedAssetPaths())
+        {
+            string dest = Path.Combine(directory, path.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            using var input = asm.GetManifestResourceStream(ResourceName(path)) ?? throw new InvalidDataException("Missing " + path);
+            using var output = File.Create(dest);
+            input.CopyTo(output);
+        }
+    }
+
+    public static void SelfTestUiExtraction(string? sourceDirectory)
+    {
+        string temp = Path.Combine(Path.GetTempPath(), "WANT-ui-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            // Exercise the same extraction path used by the production WebView.
+            ExtractEmbeddedAssets(temp);
+            foreach (var required in RequiredAssets)
+                if (!File.Exists(Path.Combine(temp, required)) || new FileInfo(Path.Combine(temp, required)).Length == 0)
+                    throw new InvalidDataException("UI extraction failed: " + required);
+            if (sourceDirectory != null)
+            {
+                // In CI, every original resource must exist on disk with byte-for-byte identical content.
+                var expected = Directory.EnumerateFiles(sourceDirectory, "*", SearchOption.AllDirectories)
+                    .Where(file => !file.EndsWith(".b64", StringComparison.OrdinalIgnoreCase))
+                    .Select(file => Path.GetRelativePath(sourceDirectory, file))
+                    .OrderBy(file => file, StringComparer.Ordinal).ToArray();
+                var actual = Directory.EnumerateFiles(temp, "*", SearchOption.AllDirectories)
+                    .Select(file => Path.GetRelativePath(temp, file))
+                    .OrderBy(file => file, StringComparer.Ordinal).ToArray();
+                if (!expected.SequenceEqual(actual, StringComparer.Ordinal))
+                    throw new InvalidDataException("UI source and extracted file lists differ.");
+                foreach (var path in expected)
+                    if (!File.ReadAllBytes(Path.Combine(sourceDirectory, path)).SequenceEqual(File.ReadAllBytes(Path.Combine(temp, path))))
+                        throw new InvalidDataException("UI extraction changed bytes: " + path);
+            }
+        }
+        finally { if (Directory.Exists(temp)) Directory.Delete(temp, true); }
     }
 
     async Task Initialize()
@@ -118,17 +185,8 @@ internal sealed class MainWindow : Form
         {
             ValidateEmbeddedAssets();
             string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Noosfera", "WANT");
-            string ui = Path.Combine(root, "ui-1.2.13");
-            Directory.CreateDirectory(ui);
-            var asm = Assembly.GetExecutingAssembly();
-            foreach (var path in Assets)
-            {
-                string dest = Path.Combine(ui, path.Replace('/', Path.DirectorySeparatorChar));
-                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-                using var input = asm.GetManifestResourceStream(ResourceName(path))!;
-                using var output = File.Create(dest);
-                input.CopyTo(output);
-            }
+            string ui = Path.Combine(root, "ui-1.2.14");
+            ExtractEmbeddedAssets(ui);
             var runtime = await CoreWebView2Environment.CreateAsync(null, Path.Combine(root, "WebView2"), new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required"));
             if (closed) return;
             Controls.Add(view);
@@ -140,7 +198,7 @@ internal sealed class MainWindow : Form
             web.Settings.IsStatusBarEnabled = false;
             web.Settings.AreBrowserAcceleratorKeysEnabled = false;
             web.Settings.IsWebMessageEnabled = true;
-            web.SetVirtualHostNameToFolderMapping("want-1213.internal", ui, CoreWebView2HostResourceAccessKind.DenyCors);
+            web.SetVirtualHostNameToFolderMapping("want-1214.internal", ui, CoreWebView2HostResourceAccessKind.DenyCors);
             web.NavigationStarting += (_, e) =>
             {
                 if (!AllowedLocal(e.Uri)) e.Cancel = true;
@@ -168,7 +226,7 @@ internal sealed class MainWindow : Form
     static bool AllowedLocal(string value)
     {
         return Uri.TryCreate(value, UriKind.Absolute, out var u) &&
-               u.Scheme == "https" && u.Host == "want-1213.internal" && u.IsDefaultPort && u.UserInfo.Length == 0 &&
+               u.Scheme == "https" && u.Host == "want-1214.internal" && u.IsDefaultPort && u.UserInfo.Length == 0 &&
                u.AbsolutePath == "/index.html" && u.Query.Length == 0;
     }
 
