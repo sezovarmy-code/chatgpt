@@ -76,7 +76,7 @@ internal static class Program
 internal sealed class MainWindow : Form
 {
     const string Origin = "https://want-tools.site";
-    const string LocalOrigin = "https://want-1214.internal";
+    const string LocalOrigin = "https://want-1215.internal";
     static readonly Regex Route = new(@"^/api/(?:me|health|login|register|logout|password|avatar|audit|users(?:/[1-9][0-9]{0,17}(?:/avatar)?)?|records(?:/[1-9][0-9]{0,17}(?:/receipt)?)?)$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
     // The resource manifest is the single source of truth for the local UI.
     const string AssetPrefix = "WANT.Assets.assets-121.";
@@ -111,7 +111,7 @@ internal sealed class MainWindow : Form
     {
         SessionStore.Restore(cookies);
         http = new HttpClient(ServerCertificateTrust.CreateHandler(cookies)){BaseAddress=new Uri(Origin+"/"),Timeout=TimeSpan.FromSeconds(55),MaxResponseContentBufferSize=20*1024*1024};
-        Text = "WANT 1.2.14 — Noosfera Tool";
+        Text = "WANT 1.2.15 — Noosfera Tool";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(920, 640);
         Size = new Size(1450, 900);
@@ -185,7 +185,7 @@ internal sealed class MainWindow : Form
         {
             ValidateEmbeddedAssets();
             string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Noosfera", "WANT");
-            string ui = Path.Combine(root, "ui-1.2.14");
+            string ui = Path.Combine(root, "ui-1.2.15");
             ExtractEmbeddedAssets(ui);
             var runtime = await CoreWebView2Environment.CreateAsync(null, Path.Combine(root, "WebView2"), new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required"));
             if (closed) return;
@@ -198,7 +198,7 @@ internal sealed class MainWindow : Form
             web.Settings.IsStatusBarEnabled = false;
             web.Settings.AreBrowserAcceleratorKeysEnabled = false;
             web.Settings.IsWebMessageEnabled = true;
-            web.SetVirtualHostNameToFolderMapping("want-1214.internal", ui, CoreWebView2HostResourceAccessKind.DenyCors);
+            web.SetVirtualHostNameToFolderMapping("want-1215.internal", ui, CoreWebView2HostResourceAccessKind.DenyCors);
             web.NavigationStarting += (_, e) =>
             {
                 if (!AllowedLocal(e.Uri)) e.Cancel = true;
@@ -226,7 +226,7 @@ internal sealed class MainWindow : Form
     static bool AllowedLocal(string value)
     {
         return Uri.TryCreate(value, UriKind.Absolute, out var u) &&
-               u.Scheme == "https" && u.Host == "want-1214.internal" && u.IsDefaultPort && u.UserInfo.Length == 0 &&
+               u.Scheme == "https" && u.Host == "want-1215.internal" && u.IsDefaultPort && u.UserInfo.Length == 0 &&
                u.AbsolutePath == "/index.html" && u.Query.Length == 0;
     }
 

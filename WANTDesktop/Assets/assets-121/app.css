@@ -142,7 +142,7 @@
 .avatar-editor .message:empty { display:none }
 
 /* Profile avatar in access registry and supplied settings icon. */
-.account-settings { width:27px;height:27px;object-fit:contain;display:block;flex-shrink:0;border-radius:7px;opacity:.92 }
+.account-settings { width:27px;height:27px;object-fit:contain;display:block;flex-shrink:0;border-radius:0;opacity:1 }
 .account:hover .account-settings { opacity:1 }
 .user-identity { display:flex;align-items:center;gap:12px;min-width:0 }
 .user-identity-text { min-width:0 }
