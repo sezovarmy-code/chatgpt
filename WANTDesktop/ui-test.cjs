@@ -4,7 +4,7 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
 (async()=>{
  const b=await chromium.launch({channel:'msedge',headless:true,args:['--no-sandbox','--autoplay-policy=no-user-gesture-required']});
  const p=await b.newPage({viewport:{width:1600,height:900}});
- let role=7,recordSchema=7,authenticated=false,submitted,failCreate=false,failed=[],errors=[],requests=[];
+ let role=7,recordSchema=7,serverVersion='1.2.9',authenticated=false,submitted,failCreate=false,failed=[],errors=[],requests=[];
  const base={subject_type:'player',player_nick:'Тест',discord:'demo',steamid:'76561198000000000',paid_from:'2000-01-01',paid_to:'2099-01-01',note:'',amount:'100',discount_percent:'0',payable:'100'};
  let records=[
  {...base,id:11,category:'weapons',subject_type:'group',player_nick:'Группировка',product_name:'Учебный набор',paid_to:'2001-01-01',discord:null,steamid:null},
@@ -16,12 +16,13 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
  p.on('pageerror',e=>errors.push(e.message));p.on('requestfailed',q=>{if(q.failure()?.errorText!=='net::ERR_ABORTED')failed.push(q.url())});
  const factions={"military": "Военные", "military_stalkers": "Военсталы", "village_guard": "Охрана Деревни", "neutral": "Нейтралы", "clear_sky": "Чистое Небо", "renegades": "Ренегаты", "duty": "Долг", "freedom": "Свобода", "bar": "Люди Бара", "scientists": "Учёные", "mercenaries": "Наёмники", "alpha": "Альфа наёмники", "sin": "Грех", "monolith": "Монолит"};
  const roles=['Junior Content Administrator','Middle Content Administrator','Senior Content Administrator','Junior Administrator','Middle Administrator','Senior Administrator','Community Manager','Team Leader','Project Owner'];
+ let adminUsers=[{id:1,nickname:'Север',steamid:'76561198000000000',role:7,status:'active'},{id:2,nickname:'Туман',steamid:'76561198000000001',role:3,status:'active'},{id:3,nickname:'Ворон',steamid:'76561198000000002',role:6,status:'active'},{id:4,nickname:'Гранит',steamid:'76561198000000003',role:6,status:'pending'},{id:5,nickname:'Лис',steamid:'76561198000000004',role:0,status:'disabled'}];
  await p.addInitScript(()=>{window.soundStarts=0;window.overdueSounds=0;window.warningSounds=0;const play=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(...args){const result=play.apply(this,args);if(this.src.endsWith('/overdue-alert.mp3'))result.then(()=>window.overdueSounds++).catch(()=>{});if(this.src.endsWith('/warning-alert.mp3'))result.then(()=>window.warningSounds++).catch(()=>{});return result};const start=AudioBufferSourceNode.prototype.start;AudioBufferSourceNode.prototype.start=function(...args){window.soundStarts++;return start.apply(this,args)}});
  await p.route('https://want-test.local/**',async r=>{
   const u=new URL(r.request().url()),method=r.request().method();let response;
   if(u.pathname==='/api.php'){
    const api=u.searchParams.get('route');
-   if(api==='/api/health')response={status:'ok',version:'1.2.9'};
+   if(api==='/api/health')response={status:'ok',version:serverVersion};
    else if(api==='/api/login'){authenticated=true;response={ok:true}}
    else if(api==='/api/register'){response={message:'Заявка отправлена. Дождитесь подтверждения владельцем.'}}
    else if(api==='/api/me'){
@@ -40,7 +41,8 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
     const page=Number(u.searchParams.get('page'));response={total:rs.length,per_page:10,records:rs.slice((page-1)*10,page*10).map(x=>{if(!x.is_temporary&&role>=3)return x;const {amount,discount_percent,payable,receipt_name,...rest}=x;return rest})};
    }
    else if(api==='/api/records/11'&&method==='DELETE'){records=records.filter(x=>x.id!==11);response={ok:true}}
-   else if(api==='/api/users')response={users:[]};
+   else if(api==='/api/users')response={users:adminUsers.map(x=>({...x,role_name:roles[x.role]}))};
+   else if(api==='/api/users/4'&&method==='PUT'){const v=r.request().postDataJSON();adminUsers=adminUsers.map(x=>x.id===4?{...x,...v}:x);response={ok:true,reauth:false}}
    else if(api==='/api/audit')response={events:[]};
    else response={ok:true};
    return r.fulfill({json:response});
@@ -79,13 +81,23 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
  await p.screenshot({path:'want121_subalerts.png'});
  await cat('cars');await p.locator('#emptyList').waitFor({state:'visible'});
  assert(await p.locator('#subjectFilters,#houseFilters').count()===0,'Old top filters exist');
- assert((await p.locator('.version').innerText())==='WebTool by Sever · 1.2.9','Footer');
+ assert((await p.locator('.version').innerText())==='WebTool by Sever · 1.2.10','Footer');
  await p.locator('#addBtn').click();assert(await p.locator('#playerChoice').isVisible()&&!await p.locator('#groupChoice').isVisible(),'Player subcategory permits group');assert(await p.locator('#groupChoice input').isDisabled(),'Group selector enabled');
  await p.locator('#recordDialog [data-close=recordDialog]').first().click();
  assert(await p.locator('[data-category=weapons] .nav-alert:not(.nav-warning)').isVisible(),'Overdue alert absent on other category');
  assert(!(await p.locator('[data-category=houses] .nav-alert:not(.nav-warning)').isVisible()),'False overdue');
  await p.locator('[data-category=weapons] .nav-alert:not(.nav-warning)').evaluate(x=>x.decode());
  await cat('weapons');await p.locator('#recordBody').getByText('Покупка',{exact:true}).waitFor();
+ const editLot=p.locator('#recordBody button[aria-label="Редактировать"]');
+ const removeLot=p.locator('#recordBody button[aria-label="Удалить"]');
+ await editLot.locator('img[src$="custom-edit.webp"]').evaluate(x=>x.decode());
+ await removeLot.locator('img[src$="custom-trash.webp"]').evaluate(x=>x.decode());
+ assert(await editLot.evaluate(x=>getComputedStyle(x).backgroundColor)==='rgba(0, 0, 0, 0)','Lot action background');
+ assert((await editLot.boundingBox()).width>=34,'Lot action hit target');
+ await editLot.click();await p.locator('#recordDialog').waitFor({state:'visible'});
+ assert(await p.locator('#recordForm [name=product_name]').inputValue()==='Покупка','Edit lot opens correct record');
+ await p.locator('#recordDialog [data-close=recordDialog]').first().click();
+ await p.screenshot({path:'want121_lot_actions.png'});
  await sub('weapons','group');await p.locator('#recordBody').getByText('Группировка',{exact:true}).first().waitFor();
  let head=await p.locator('#recordHead').innerText();assert(!head.includes('Discord')&&!head.includes('SteamID'),'Group columns');
  assert(await p.locator('#recordBody tr.record-expired').count()===1,'Expired row');
@@ -169,8 +181,22 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
   await p.locator('#recordDialog [data-close=recordDialog]').first().click();
  }
  await p.screenshot({path:'want121_factions.png'});
+ if(await p.locator('#closeOverdue').isVisible())await p.locator('#closeOverdue').click();
+ await p.locator('#usersNav').click();await p.locator('#usersBody tr').first().waitFor();
+ assert(await p.locator('#usersBody tr').count()===5,'Access registry rows');
+ assert(await p.locator('#usersBody .role-chip').first().evaluate(x=>getComputedStyle(x).borderTopWidth)==='0px','Role label still boxed');
+ assert(await p.locator('#usersBody .status.active').first().evaluate(x=>getComputedStyle(x).backgroundColor)==='rgba(0, 0, 0, 0)','Status label still filled');
+ assert(await p.locator('#usersBody .status.pending').isVisible()&&await p.locator('#usersBody .status.disabled').isVisible(),'Distinct account states');
+ await p.locator('#usersBody button.user-action img[src$="custom-edit.webp"]').first().evaluate(x=>x.decode());
+ await p.screenshot({path:'want121_access.png'});
+ await p.getByRole('button',{name:'Изменить доступ'}).nth(1).click();
+ assert(await p.locator('#userDialogTitle').innerText()==='Туман','Correct account edit');await p.locator('#userDialog [data-close="userDialog"]').first().click();
+ await p.getByRole('button',{name:'Подтвердить заявку'}).click();await p.waitForFunction(()=>document.querySelector('#userDialogTitle').textContent==='Гранит');
+ await p.locator('#userForm button[type=submit]').click();await p.locator('#userDialog').waitFor({state:'hidden'});
+ await p.waitForFunction(()=>![...document.querySelectorAll('#usersBody .status.pending')].length);
+ serverVersion='1.2.10';await p.reload();await p.locator('#workspace').waitFor({state:'visible'});
  role=0;recordSchema=3;await p.reload();await p.waitForFunction(()=>document.querySelector('#listMsg').textContent.includes('1.2.9'));assert(await p.locator('#addBtn').isDisabled(),'Old schema writes allowed');
  assert(!errors.length&&!failed.length,JSON.stringify({errors,failed}));
- console.log('PASS: navigation accordion, no group identity columns, house/case filters, overdue icon clears, sound after committed creation only, permissions, legacy API.');
+ console.log('PASS: navigation accordion, no group identity columns, house/case filters, overdue icon clears, sound after committed creation only, permissions, legacy API, custom lot action icons and flat access registry with working edit/approval.');
  await b.close();
 })().catch(e=>{console.error(e);process.exit(1)});
