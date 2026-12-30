@@ -18,10 +18,10 @@ internal static class ServerCertificateTrust
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Noosfera", "WANT", "want-tools.site.cert.sha256");
 
-    internal static HttpClientHandler CreateHandler() => new()
+    internal static HttpClientHandler CreateHandler(CookieContainer? cookies=null) => new()
     {
         UseCookies = true,
-        CookieContainer = new CookieContainer(),
+        CookieContainer = cookies??new CookieContainer(),
         AllowAutoRedirect = false,
         AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
         ServerCertificateCustomValidationCallback = (request, cert, _, errors) =>

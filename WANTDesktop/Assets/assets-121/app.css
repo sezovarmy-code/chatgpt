@@ -84,3 +84,5 @@
 .island-category.island-warning{color:#f6cb38}.island-category.island-warning:hover{color:#ffe8a0}
 .background-settings{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;background:#1a1d20;border:1px solid #393e43;border-radius:6px;margin-bottom:12px}
 .background-settings small{display:block;color:var(--muted);font-size:12px;margin:4px 0}.background-settings strong{font-size:13px}
+
+.faction-select{display:flex;align-items:center;gap:10px}.faction-select select{flex:1;min-width:0}.faction-preview{display:grid;place-items:center;width:42px;height:42px;flex:none;border:1px solid var(--border,#393e40);border-radius:5px;background:#1a1d1f}.faction-icon{object-fit:contain;display:block;width:32px;height:32px}.recipient-icon .faction-icon{width:28px;height:28px}

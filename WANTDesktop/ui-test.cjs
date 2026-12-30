@@ -4,7 +4,7 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
 (async()=>{
  const b=await chromium.launch({channel:'msedge',headless:true,args:['--no-sandbox','--autoplay-policy=no-user-gesture-required']});
  const p=await b.newPage({viewport:{width:1600,height:900}});
- let role=7,recordSchema=6,authenticated=false,submitted,failCreate=false,failed=[],errors=[],requests=[];
+ let role=7,recordSchema=7,authenticated=false,submitted,failCreate=false,failed=[],errors=[],requests=[];
  const base={subject_type:'player',player_nick:'Тест',discord:'demo',steamid:'76561198000000000',paid_from:'2000-01-01',paid_to:'2099-01-01',note:'',amount:'100',discount_percent:'0',payable:'100'};
  let records=[
  {...base,id:11,category:'weapons',subject_type:'group',player_nick:'Группировка',product_name:'Учебный набор',paid_to:'2001-01-01',discord:null,steamid:null},
@@ -14,29 +14,30 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
  {...base,id:15,category:'cases',product_name:'Старый кейс',case_type:null,paid_to:'2001-01-01'}
  ];
  p.on('pageerror',e=>errors.push(e.message));p.on('requestfailed',q=>{if(q.failure()?.errorText!=='net::ERR_ABORTED')failed.push(q.url())});
+ const factions={"military": "Военные", "military_stalkers": "Военсталы", "village_guard": "Охрана Деревни", "neutral": "Нейтралы", "clear_sky": "Чистое Небо", "renegades": "Ренегаты", "duty": "Долг", "freedom": "Свобода", "bar": "Люди Бара", "scientists": "Учёные", "mercenaries": "Наёмники", "alpha": "Альфа наёмники", "sin": "Грех", "monolith": "Монолит"};
  const roles=['Junior Content Administrator','Middle Content Administrator','Senior Content Administrator','Junior Administrator','Middle Administrator','Senior Administrator','Community Manager','Team Leader','Project Owner'];
  await p.addInitScript(()=>{window.soundStarts=0;window.overdueSounds=0;window.warningSounds=0;const play=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(...args){const result=play.apply(this,args);if(this.src.endsWith('/overdue-alert.mp3'))result.then(()=>window.overdueSounds++).catch(()=>{});if(this.src.endsWith('/warning-alert.mp3'))result.then(()=>window.warningSounds++).catch(()=>{});return result};const start=AudioBufferSourceNode.prototype.start;AudioBufferSourceNode.prototype.start=function(...args){window.soundStarts++;return start.apply(this,args)}});
  await p.route('https://want-test.local/**',async r=>{
   const u=new URL(r.request().url()),method=r.request().method();let response;
   if(u.pathname==='/api.php'){
    const api=u.searchParams.get('route');
-   if(api==='/api/health')response={status:'ok',version:'1.2.8'};
+   if(api==='/api/health')response={status:'ok',version:'1.2.9'};
    else if(api==='/api/login'){authenticated=true;response={ok:true}}
    else if(api==='/api/register'){response={message:'Заявка отправлена. Дождитесь подтверждения владельцем.'}}
    else if(api==='/api/me'){
     if(!authenticated)return r.fulfill({status:401,json:{error:'Войдите'}});
-    const categories=[{id:'cars',name:'Машины'},{id:'houses',name:'Дома'},...(role>=6?[{id:'sets',name:'Донат-сеты'},{id:'weapons',name:'Оружие'},{id:'cases',name:'Защитные кейсы'}]:[])],alerts={};
-    for(const c of categories){const rs=records.filter(x=>x.category===c.id);let subcategories={},warning_subcategories={};for(const x of rs){const key=c.id==='cars'&&x.is_temporary?'temporary':c.id==='houses'?(x.house_type||'unassigned'):c.id==='cases'?(x.case_type||'unassigned'):x.subject_type;if(x.paid_to<'2026-12-30')subcategories[key]=(subcategories[key]||0)+1;else if(x.paid_to<='2026-12-31')warning_subcategories[key]=(warning_subcategories[key]||0)+1}alerts[c.id]={overdue:rs.filter(x=>x.paid_to<'2026-12-30').length,warning:rs.filter(x=>x.paid_to>='2026-12-30'&&x.paid_to<='2026-12-31').length,warning_subcategories,unassigned:rs.filter(x=>(c.id==='houses'&&!x.house_type)||(c.id==='cases'&&!x.case_type)).length,subcategories}}
-    response={user:{id:1,nickname:'Север',role,role_name:roles[role]},financial:role>=6,manage_users:role>=7,record_schema:recordSchema,today:'2026-12-30',tomorrow:'2026-12-31',alerts,categories,roles};
+    const categories=[{id:'cars',name:'Машины'},{id:'houses',name:'Дома'},...(role>=6?[{id:'sets',name:'Донат-сеты'},{id:'weapons',name:'Оружие'},{id:'cases',name:'Защитные кейсы'}]:[]),{id:'factions',name:'Группировки'}],alerts={};
+    for(const c of categories){const rs=records.filter(x=>x.category===c.id);let subcategories={},warning_subcategories={};for(const x of rs){const key=c.id==='factions'?'all':c.id==='cars'&&x.is_temporary?'temporary':c.id==='houses'?(x.house_type||'unassigned'):c.id==='cases'?(x.case_type||'unassigned'):x.subject_type;if(x.paid_to<'2026-12-30')subcategories[key]=(subcategories[key]||0)+1;else if(x.paid_to<='2026-12-31')warning_subcategories[key]=(warning_subcategories[key]||0)+1}alerts[c.id]={overdue:rs.filter(x=>x.paid_to<'2026-12-30').length,warning:rs.filter(x=>x.paid_to>='2026-12-30'&&x.paid_to<='2026-12-31').length,warning_subcategories,unassigned:rs.filter(x=>(c.id==='houses'&&!x.house_type)||(c.id==='cases'&&!x.case_type)).length,subcategories}}
+    response={user:{id:1,nickname:'Север',role,role_name:roles[role]},financial:role>=3,senior:role>=6,manage_users:role>=7,record_schema:recordSchema,today:'2026-12-30',tomorrow:'2026-12-31',alerts,categories,roles};
    }
    else if(api==='/api/records' && method==='POST'){
     submitted=r.request().postDataJSON();if(failCreate)return r.fulfill({status:400,json:{error:'Тестовая ошибка'}});
-    records.push({...base,...submitted,is_temporary:submitted.subcategory==='temporary'?1:0,id:99,product_name:submitted.category==='cases'?'Топаз':submitted.product_name});response={id:99};
+    records.push({...base,...submitted,is_temporary:submitted.subcategory==='temporary'?1:0,id:99,player_nick:submitted.subject_type==='group'?factions[submitted.faction_id]:submitted.player_nick,product_name:submitted.category==='cases'?'Топаз':submitted.product_name});response={id:99};
    }
    else if(api==='/api/records' && method==='GET'){
     requests.push(Object.fromEntries(u.searchParams));const cat=u.searchParams.get('category'),sub=u.searchParams.get('subject'),typ=u.searchParams.get('house_type')||u.searchParams.get('case_type'),k=cat==='houses'?'house_type':'case_type';
     let rs=records.filter(x=>x.category===cat&&(sub==='all'||(sub==='temporary'?!!x.is_temporary:!x.is_temporary&&x.subject_type===sub))&&(!typ||(typ==='unassigned'?!x[k]:x[k]===typ)));
-    const page=Number(u.searchParams.get('page'));response={total:rs.length,per_page:10,records:rs.slice((page-1)*10,page*10).map(x=>{if(!x.is_temporary)return x;const {amount,discount_percent,payable,receipt_name,...rest}=x;return rest})};
+    const page=Number(u.searchParams.get('page'));response={total:rs.length,per_page:10,records:rs.slice((page-1)*10,page*10).map(x=>{if(!x.is_temporary&&role>=3)return x;const {amount,discount_percent,payable,receipt_name,...rest}=x;return rest})};
    }
    else if(api==='/api/records/11'&&method==='DELETE'){records=records.filter(x=>x.id!==11);response={ok:true}}
    else if(api==='/api/users')response={users:[]};
@@ -78,7 +79,7 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
  await p.screenshot({path:'want121_subalerts.png'});
  await cat('cars');await p.locator('#emptyList').waitFor({state:'visible'});
  assert(await p.locator('#subjectFilters,#houseFilters').count()===0,'Old top filters exist');
- assert((await p.locator('.version').innerText())==='WebTool by Sever · 1.2.8','Footer');
+ assert((await p.locator('.version').innerText())==='WebTool by Sever · 1.2.9','Footer');
  await p.locator('#addBtn').click();assert(await p.locator('#playerChoice').isVisible()&&!await p.locator('#groupChoice').isVisible(),'Player subcategory permits group');assert(await p.locator('#groupChoice input').isDisabled(),'Group selector enabled');
  await p.locator('#recordDialog [data-close=recordDialog]').first().click();
  assert(await p.locator('[data-category=weapons] .nav-alert:not(.nav-warning)').isVisible(),'Overdue alert absent on other category');
@@ -121,14 +122,14 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
  assert(await p.locator('#recordBody tr').count()===3&&await p.locator('#next').isDisabled(),'Second page');
  await p.locator('#prev').click();await p.waitForFunction(()=>document.querySelector('#pageInfo').textContent==='Страница 1 из 2');assert(await p.locator('#recordBody tr').count()===10,'Previous page');
  await p.locator('#addBtn').click();assert(await p.locator('#playerChoice').isVisible()&&await p.locator('#groupChoice').isVisible(),'Temporary recipient selector');assert(!await p.locator('#financeFields').isVisible()&&!await p.locator('#receiptField').isVisible(),'Temporary form money fields');assert(await p.locator('#recordForm [name=amount]').isDisabled()&&await p.locator('#recordForm [name=receipt]').isDisabled(),'Temporary money inputs enabled');
- await p.locator('#groupChoice').click();await p.locator('#recordForm [name=player_nick]').fill('Временная группа');await p.locator('#recordForm [name=product_name]').fill('Машина');await p.locator('#recordForm [name=paid_to]').fill('2027-01-30');
+ await p.locator('#groupChoice').click();await p.locator('#recordForm [name=faction_id]').selectOption('duty');await p.locator('#recordForm [name=product_name]').fill('Машина');await p.locator('#recordForm [name=paid_to]').fill('2027-01-30');
  await p.screenshot({path:'want121_tmp_form.png'});
  await p.locator('#saveRecord').click();await p.locator('#recordDialog').waitFor({state:'hidden'});
  assert(submitted.subcategory==='temporary'&&submitted.subject_type==='group'&&!['amount','discount_percent','receipt','discord','steamid'].some(k=>Object.hasOwn(submitted,k)),'Temporary payload');
  await p.waitForFunction(()=>document.querySelector('#total').textContent==='14');
  await sub('cars','player');await p.locator('#emptyList').waitFor({state:'visible'});assert(await p.locator('#recordBody tr').count()===0,'Temporary leaks into player list');
- role=0;await p.reload();await p.locator('#emptyList').waitFor({state:'visible'});assert(await p.locator('[data-category]').count()===2,'Junior category restriction');assert(!(await p.locator('#overdueIsland').isVisible()),'Junior sees senior overdue information');assert(!(await p.locator('#recordHead').innerText()).includes('Скидка'),'Junior finance');
- await p.locator('#addBtn').click();assert(!(await p.locator('#financeFields').isVisible()),'Junior finance form');await p.locator('#recordDialog [data-close=recordDialog]').first().click();
+ role=0;await p.reload();await p.locator('#emptyList').waitFor({state:'visible'});assert(await p.locator('[data-category]').count()===3,'Junior category restriction');assert(!(await p.locator('#overdueIsland').isVisible()),'Junior sees senior overdue information');assert(!(await p.locator('#recordHead').innerText()).includes('Скидка'),'Junior finance');
+ await p.locator('#addBtn').click();assert(!(await p.locator('#financeFields').isVisible())&&!(await p.locator('#receiptField').isVisible()),'Junior finance form');await p.locator('#recordDialog [data-close=recordDialog]').first().click();
  // Verify the exact date boundary, visible warning badges, and warning sound in a junior's authorized category.
  records.push({...base,id:301,category:'cars',subject_type:'player',product_name:'Истекает завтра',paid_to:'2026-12-31'},
  {...base,id:302,category:'cars',subject_type:'player',product_name:'Истекает сегодня',paid_to:'2026-12-30'},
@@ -143,7 +144,32 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
  await p.screenshot({path:'want121_warning.png'});
  assert(!(await p.locator('#overdueCategories').innerText()).includes('Защитные кейсы'),'Senior warning leaked');
  await p.locator('#closeOverdue').click();
- recordSchema=3;await p.reload();await p.waitForFunction(()=>document.querySelector('#listMsg').textContent.includes('1.2.8'));assert(await p.locator('#addBtn').isDisabled(),'Old schema writes allowed');
+ // New root registry: no accordion, no player-specific fields, a required faction and leader.
+ await cat('factions');await p.locator('#emptyList').waitFor({state:'visible'});
+ assert(await p.locator('[data-parent=factions]').count()===0,'Faction root has subcategories');
+ assert((await p.locator('#recordHead').innerText()).includes('Лидер'),'Faction leader column');
+ assert(!/Discord|SteamID|Что приобретено|Стоимость|Чек/.test(await p.locator('#recordHead').innerText()),'Content admin faction columns');
+ await p.locator('#addBtn').click();
+ assert(await p.locator('#factionField').isVisible()&&await p.locator('#leaderField').isVisible()&&!await p.locator('#playerFields').isVisible()&&!await p.locator('#purchaseField').isVisible(),'Faction fields');
+ assert(await p.locator('[name=faction_id] option').count()===15,'14 fixed factions');
+ await p.locator('[name=faction_id]').selectOption('village_guard');await p.locator('#factionPreview img').evaluate(x=>x.decode());
+ await p.locator('[name=leader]').fill('Лидер деревни');await p.locator('[name=paid_to]').fill('2027-01-30');
+ await p.locator('#saveRecord').click();await p.locator('#recordDialog').waitFor({state:'hidden'});
+ assert(submitted.faction_id==='village_guard'&&submitted.leader==='Лидер деревни'&&submitted.subcategory==='all'&&submitted.subject_type==='group'&&!['amount','discount_percent','receipt','discord','steamid','player_nick','product_name'].some(k=>Object.hasOwn(submitted,k)),'Faction create contract');
+ await p.locator('#recordBody').getByText('Лидер деревни',{exact:true}).waitFor();
+ await p.locator('#recordBody img[src*="faction-village_guard"]').evaluate(x=>x.decode());
+ await p.screenshot({path:'want129_factions_content.png'});
+ for(const r of [3,4,5,6,7,8]){
+  role=r;await p.reload();await p.locator('[data-category=factions]').waitFor({state:'visible'});
+  await cat('factions');await p.locator('#recordBody').getByText('Лидер деревни',{exact:true}).waitFor();
+  assert(/Стоимость/.test(await p.locator('#recordHead').innerText())&&/Чек/.test(await p.locator('#recordHead').innerText()),'Finance role '+r);
+  assert(await p.locator('[data-category]').count()===(r>=6?6:3),'Category permissions '+r);
+  assert(await p.locator('#auditNav').isVisible()===(r>=6),'Audit access '+r);
+  await p.locator('#addBtn').click();assert(await p.locator('#financeFields').isVisible()&&await p.locator('#receiptField').isVisible(),'Finance form role '+r);
+  await p.locator('#recordDialog [data-close=recordDialog]').first().click();
+ }
+ await p.screenshot({path:'want121_factions.png'});
+ role=0;recordSchema=3;await p.reload();await p.waitForFunction(()=>document.querySelector('#listMsg').textContent.includes('1.2.9'));assert(await p.locator('#addBtn').isDisabled(),'Old schema writes allowed');
  assert(!errors.length&&!failed.length,JSON.stringify({errors,failed}));
  console.log('PASS: navigation accordion, no group identity columns, house/case filters, overdue icon clears, sound after committed creation only, permissions, legacy API.');
  await b.close();
