@@ -125,3 +125,18 @@
 .lot-action.mini:not(:disabled):hover{background:#363e43;border-color:#65717a}
 .lot-action.mini.remove:not(:disabled):hover{background:#462b2c;border-color:#81464a}
 .lot-action.mini:focus-visible,.user-action.mini:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+/* Profile avatar */
+.avatar { overflow:hidden }
+.avatar img { width:100%;height:100%;display:block;object-fit:cover;pointer-events:none }
+.avatar-editor { padding:14px 0 16px;border-bottom:1px solid var(--line);display:grid;gap:8px }
+.avatar-editor-main { display:flex;gap:16px;align-items:center }
+.avatar-large { width:76px;height:76px;border-radius:10px;font-size:26px }
+.avatar-editor-details { flex:1;min-width:0 }
+.avatar-editor-details strong { font-size:14px }
+.avatar-editor-details small { display:block;color:var(--muted);font-size:12px;margin:2px 0 9px }
+.avatar-actions { display:flex;flex-wrap:wrap;align-items:center;gap:8px }
+.avatar-remove { background:none;border:0;color:#d99494;cursor:pointer;font-size:12px;padding:5px 4px }
+.avatar-remove:hover { color:#f0b3b3 }
+.avatar-remove:disabled { opacity:.5;cursor:default }
+.avatar-editor .message:empty { display:none }

@@ -13,7 +13,7 @@ function roleChip(role,name){return el("span",name,"role-chip role-"+role)}
 function connected(ok,text=ok?"Подключено":"Ошибка связи"){$("serverState").textContent=text;document.querySelector(".connection").classList.toggle("offline",!ok)}
 function apiUrl(path){const pos=path.indexOf("?"),route=pos===-1?path:path.slice(0,pos),query=pos===-1?"":path.slice(pos+1);return "api.php?route="+encodeURIComponent(route)+(query?"&"+query:"")}
 const nativeBridge=window.chrome&&window.chrome.webview?window.chrome.webview:null;
-const RELEASE="1.2.11";
+const RELEASE="1.2.12";
 const HOUSE_TYPES={deribas:"Комнаты на деребасе",rublevka:"Дома на рублёвке",camp:"Сталкерские лагери"};
 const CASE_TYPES={osa:"Оса",kiparis:"Кипарис",split:"Сплит",topaz:"Топаз",adamant:"Адамант"};
 const FACTIONS={"military":"Военные","military_stalkers":"Военсталы","village_guard":"Охрана Деревни","neutral":"Нейтралы","clear_sky":"Чистое Небо","renegades":"Ренегаты","duty":"Долг","freedom":"Свобода","bar":"Люди Бара","scientists":"Учёные","mercenaries":"Наёмники","alpha":"Альфа наёмники","sin":"Грех","monolith":"Монолит"};
@@ -28,12 +28,12 @@ let nativeSeq=0;const nativePending=new Map();
 if(nativeBridge)nativeBridge.addEventListener("message",event=>{const d=event.data;if(!d||typeof d.id!=="number")return;const p=nativePending.get(d.id);if(!p)return;nativePending.delete(d.id);clearTimeout(p.timer);if(d.error){const e=Error(d.error);e.status=d.status||0;p.reject(e)}else p.resolve(d)});
 function nativeCall(message){return new Promise((resolve,reject)=>{let id=++nativeSeq,timer=setTimeout(()=>{nativePending.delete(id);reject(Error("Сервер не ответил вовремя."))},70000);nativePending.set(id,{resolve,reject,timer});nativeBridge.postMessage({...message,id})})}
 async function api(path,method="GET",body){let resStatus,d;try{if(nativeBridge){let r=await nativeCall({type:"api",path,method,body:body===undefined?null:body});resStatus=r.status;d=r.data}else{let opt={method,credentials:"same-origin",headers:{"X-WANT-Request":"1"}};if(body!==undefined){opt.headers["Content-Type"]="application/json";opt.body=JSON.stringify(body)}let res=await fetch(apiUrl(path),opt);resStatus=res.status;try{d=await res.json()}catch{throw Error("Сервер вернул некорректный ответ.")}}}catch(e){if(e.status===401&&state.me){goAuth();msg("authMsg","Сессия истекла. Войдите снова.")}throw e instanceof Error?e:Error("Нет связи с сервером.")}if(resStatus<200||resStatus>=300){if(resStatus===401&&state.me){goAuth();msg("authMsg","Сессия истекла. Войдите снова.")}const e=Error(d?.error||"Ошибка сервера.");e.status=resStatus;throw e}return d}
-async function checkServer(){const d=await api("/api/health");if(d.status!=="ok"||![RELEASE,"1.2.10","1.2.9"].includes(d.version))throw Error("Версия сервера "+(d.version||"неизвестна")+". Требуется полный комплект WANT "+RELEASE+".");return d}
+async function checkServer(){const d=await api("/api/health");if(d.status!=="ok"||![RELEASE,"1.2.11","1.2.10","1.2.9"].includes(d.version))throw Error("Версия сервера "+(d.version||"неизвестна")+". Требуется полный комплект WANT "+RELEASE+".");return d}
 $("checkConnection").addEventListener("click",async()=>{const b=$("checkConnection");b.disabled=true;msg("authMsg","Проверка HTTPS, API и MySQL…",true);try{const d=await checkServer();msg("authMsg","HTTPS, API и MySQL доступны. Сервер "+d.version+".",true)}catch(e){msg("authMsg",e.message)}finally{b.disabled=false}});
 function values(form){return Object.fromEntries(new FormData(form).entries())}
 function setMode(reg){state.reg=reg;show("loginTab",reg);show("registerTab",!reg);$("authTitle").textContent=reg?"Создать аккаунт":"Войти в аккаунт";$("authSubmit").textContent=reg?"Регистрация":"Вход";$("authForm").elements.password.autocomplete=reg?"new-password":"current-password";msg("authMsg");show("checkConnection",false)}
-function goAuth(){dismissOverdue(true);state.me=null;state.financial=false;state.senior=false;state.manage=false;state.roles=[];state.categories=[];state.alerts={};state.expanded=null;state.edit=null;state.userEdit=null;state.delete=null;state.request++;show("workspace",false);show("auth");document.querySelectorAll("dialog[open]").forEach(d=>d.close());["recordBody","recordHead","usersBody","auditBody"].forEach(id=>$(id).replaceChildren());$("recordForm").reset();$("receiptHint").textContent="PDF, PNG, JPG, JPEG — до 10 МБ.";$("deleteText").textContent="";show("financeFields",false);$("authForm").reset();setMode(false)}
-async function enter(){const d=await api("/api/me");state.me=d.user;state.financial=d.financial;state.senior=d.senior===true;state.manage=d.manage_users===true;state.recordSchema=d.record_schema===7;state.alerts=d.alerts||{};state.today=d.today||null;state.tomorrow=d.tomorrow||null;state.categories=d.categories;state.roles=d.roles;state.category=d.categories[0].id;state.expanded=null;state.page=1;state.view="records";show("auth",false);show("workspace");$("userNick").textContent=d.user.nickname;$("userRole").replaceChildren(roleChip(d.user.role,d.user.role_name));$("avatar").textContent=d.user.nickname.charAt(0).toUpperCase();renderNav();show("adminNav",state.senior);show("usersNav",state.manage);show("auditNav",state.senior);show("financeFields",state.financial);$("roleNote").textContent=state.financial?"Стоимость, скидка и чеки доступны согласно вашей роли.":"Финансовая информация скрыта согласно вашей роли.";selectCategory(state.category);showOverdueOnLogin();if(nativeBridge)void backgroundAction("auto")}
+function goAuth(){dismissOverdue(true);state.me=null;resetAvatar();state.financial=false;state.senior=false;state.manage=false;state.roles=[];state.categories=[];state.alerts={};state.expanded=null;state.edit=null;state.userEdit=null;state.delete=null;state.request++;show("workspace",false);show("auth");document.querySelectorAll("dialog[open]").forEach(d=>d.close());["recordBody","recordHead","usersBody","auditBody"].forEach(id=>$(id).replaceChildren());$("recordForm").reset();$("receiptHint").textContent="PDF, PNG, JPG, JPEG — до 10 МБ.";$("deleteText").textContent="";show("financeFields",false);$("authForm").reset();setMode(false)}
+async function enter(){const d=await api("/api/me");state.me=d.user;state.financial=d.financial;state.senior=d.senior===true;state.manage=d.manage_users===true;state.recordSchema=d.record_schema===7;state.alerts=d.alerts||{};state.today=d.today||null;state.tomorrow=d.tomorrow||null;state.categories=d.categories;state.roles=d.roles;state.category=d.categories[0].id;state.expanded=null;state.page=1;state.view="records";show("auth",false);show("workspace");$("userNick").textContent=d.user.nickname;$("userRole").replaceChildren(roleChip(d.user.role,d.user.role_name));resetAvatar();void syncAvatar(d);renderNav();show("adminNav",state.senior);show("usersNav",state.manage);show("auditNav",state.senior);show("financeFields",state.financial);$("roleNote").textContent=state.financial?"Стоимость, скидка и чеки доступны согласно вашей роли.":"Финансовая информация скрыта согласно вашей роли.";selectCategory(state.category);showOverdueOnLogin();if(nativeBridge)void backgroundAction("auto")}
 function setView(view,title,desc){state.view=view;state.request++;$("pageTitle").textContent=title;$("breadcrumb").textContent=title;$("pageDesc").textContent=desc;$("pageIcon").replaceChildren(icon(view==="records"?state.category:view==="users"?"users":"audit"));show("recordsPanel",view==="records");show("usersPanel",view==="users");show("auditPanel",view==="audit");show("addBtn",view==="records");$("addBtn").disabled=!state.recordSchema;document.querySelectorAll(".nav").forEach(n=>n.classList.remove("active"))}
 function subcategories(cat){
   if(cat==="factions")return [];
@@ -82,9 +82,10 @@ function selectCategory(id,key){
 }
 async function refreshAlerts(){
   if(!state.me)return;
-  const current=state.me.id;
+  const current=state.me.id,profile=avatarState,epoch=profile.epoch;
   try{
-    const d=await api("/api/me");if(!state.me||state.me.id!==current)return;
+    const d=await api("/api/me");if(!state.me||state.me.id!==current||avatarState!==profile)return;
+    if(profile.epoch===epoch)void syncAvatar(d);
     const before=JSON.stringify(state.alerts),oldToday=state.today;state.alerts=d.alerts||{};state.today=d.today||null;state.tomorrow=d.tomorrow||null;
     if(before!==JSON.stringify(state.alerts)){
       if(state.view==="records"&&state.sub==="unassigned"&&!Number(state.alerts[state.category]?.unassigned||0))selectCategory(state.category);
@@ -200,7 +201,75 @@ async function backgroundAction(action){
   catch(e){$("backgroundStatus").textContent=e.message;show("backgroundSettings",true)}
 }
 $("backgroundToggle").addEventListener("click",async()=>{const b=$("backgroundToggle");b.disabled=true;try{await backgroundAction(backgroundEnabled?"disable":"enable")}finally{b.disabled=false}});
-$("accountBtn").addEventListener("click",()=>{$("passwordForm").reset();msg("passwordMsg");show("backgroundSettings",!!nativeBridge);$("accountDialog").showModal();if(nativeBridge)void backgroundAction("status")});
+// Account avatar: server-backed, with an independent preview and save flow.
+function newAvatarState(){return {supported:false,revision:undefined,image:null,pending:null,busy:false,fetching:false,epoch:0}}
+let avatarState=newAvatarState();
+function paintAvatar(id,data){
+  const node=$(id);node.replaceChildren();
+  const initial=Array.from(state.me?.nickname||"W")[0].toUpperCase();
+  if(!data){node.textContent=initial;return}
+  const img=el("img");img.alt="Аватарка";img.draggable=false;
+  img.addEventListener("error",()=>{if(node.contains(img))node.textContent=initial},{once:true});
+  img.src="data:image/png;base64,"+data;node.append(img);
+}
+function renderAvatar(){
+  const a=avatarState;
+  show("avatarEditor",a.supported);paintAvatar("avatar",a.image);paintAvatar("avatarPreview",a.pending||a.image);
+  show("saveAvatar",!!a.pending);show("removeAvatar",!!a.image);
+  $("pickAvatar").disabled=a.busy;$("saveAvatar").disabled=a.busy;$("removeAvatar").disabled=a.busy;
+}
+function resetAvatar(){avatarState=newAvatarState();$("avatarInput").value="";msg("avatarMsg");renderAvatar()}
+function validAvatarRevision(v){return v===null||typeof v==="string"&&/^[a-f0-9]{32}$/.test(v)}
+function validAvatarData(v){return typeof v==="string"&&v.length<=699052&&/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(v)}
+async function syncAvatar(d){
+  const a=avatarState;a.supported=d.avatar_schema===1;
+  if(!a.supported){a.revision=undefined;a.image=null;a.pending=null;renderAvatar();return}
+  show("avatarEditor",true);
+  if(a.busy||a.fetching||!validAvatarRevision(d.avatar_revision)||a.revision===d.avatar_revision)return;
+  if(d.avatar_revision===null){a.revision=null;a.image=null;renderAvatar();return}
+  a.fetching=true;const epoch=a.epoch;
+  try{
+    const received=await api("/api/avatar");
+    if(avatarState!==a||a.epoch!==epoch||a.busy)return;
+    if(!validAvatarRevision(received.avatar_revision)||(received.avatar_revision!==null&&!validAvatarData(received.image)))throw Error("Не удалось получить аватарку.");
+    a.revision=received.avatar_revision;a.image=received.avatar_revision===null?null:received.image;renderAvatar();
+  }catch(e){if(avatarState===a&&$("accountDialog").open)msg("avatarMsg",e.message)}
+  finally{a.fetching=false}
+}
+$("pickAvatar").addEventListener("click",()=>{$("avatarInput").value="";$("avatarInput").click()});
+$("avatarInput").addEventListener("change",async()=>{
+  const file=$("avatarInput").files[0],a=avatarState;if(!file||a.busy||!a.supported)return;
+  $("avatarInput").value="";a.pending=null;msg("avatarMsg");a.busy=true;a.epoch++;renderAvatar();
+  let img;
+  try{
+    if(!["image/png","image/jpeg","image/webp"].includes(file.type))throw Error("Выберите PNG, JPG или WebP.");
+    if(file.size>8*1024*1024)throw Error("Размер файла не должен превышать 8 МБ.");
+    try{img=await createImageBitmap(file)}catch{throw Error("Не удалось открыть изображение.")}
+    if(!img.width||!img.height||img.width*img.height>64*1024*1024)throw Error("Слишком большое разрешение изображения.");
+    const canvas=el("canvas");canvas.width=canvas.height=256;
+    const ctx=canvas.getContext("2d");const side=Math.min(img.width,img.height);
+    ctx.imageSmoothingQuality="high";ctx.drawImage(img,(img.width-side)/2,(img.height-side)/2,side,side,0,0,256,256);
+    const data=canvas.toDataURL("image/png").split(",")[1];if(!validAvatarData(data))throw Error("Не удалось подготовить аватарку.");
+    if(avatarState===a&&$("accountDialog").open)a.pending=data;
+  }catch(e){if(avatarState===a&&$("accountDialog").open)msg("avatarMsg",e.message)}
+  finally{img?.close();a.busy=false;if(avatarState===a)renderAvatar()}
+});
+async function changeAvatar(remove=false){
+  const a=avatarState;if(!a.supported||a.busy||(remove?!a.image:!a.pending))return;
+  a.busy=true;a.epoch++;const image=a.pending;msg("avatarMsg");renderAvatar();
+  try{
+    const result=remove?await api("/api/avatar","DELETE"):await api("/api/avatar","POST",{image});
+    if(avatarState!==a)return;
+    if(!validAvatarRevision(result.avatar_revision)||(remove?result.avatar_revision!==null:result.avatar_revision===null))throw Error("Не удалось сохранить аватарку.");
+    a.revision=result.avatar_revision;a.image=remove?null:image;a.pending=null;
+    msg("avatarMsg",remove?"Аватарка удалена.":"Аватарка сохранена.",true);
+  }catch(e){if(avatarState===a)msg("avatarMsg",e.message)}
+  finally{a.busy=false;a.epoch++;if(avatarState===a)renderAvatar()}
+}
+$("saveAvatar").addEventListener("click",()=>void changeAvatar());
+$("removeAvatar").addEventListener("click",()=>void changeAvatar(true));
+$("accountDialog").addEventListener("close",()=>{avatarState.pending=null;$("avatarInput").value="";msg("avatarMsg");renderAvatar()});
+$("accountBtn").addEventListener("click",()=>{$("passwordForm").reset();msg("passwordMsg");msg("avatarMsg");renderAvatar();show("backgroundSettings",!!nativeBridge);$("accountDialog").showModal();if(nativeBridge)void backgroundAction("status")});
 $("passwordForm").addEventListener("submit",async e=>{e.preventDefault();const form=e.currentTarget,b=form.querySelector('[type=submit]');b.disabled=true;try{await api("/api/password","POST",values(form));form.reset();msg("passwordMsg","Пароль изменён.",true);if(nativeBridge)void backgroundAction("auto")}catch(e){msg("passwordMsg",e.message)}finally{b.disabled=false}});
 setMode(false);checkServer().then(enter).catch(e=>{goAuth();if(e.status!==401){msg("authMsg",e.message);show("checkConnection")}});
 setInterval(refreshAlerts,30000);setInterval(()=>{if(!nativeBridge&&state.me&&Date.now()-lastIsland>=10800000)showOverdueOnLogin()},60000);

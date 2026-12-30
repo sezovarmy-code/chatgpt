@@ -4,6 +4,7 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
 (async()=>{
  const b=await chromium.launch({channel:'msedge',headless:true,args:['--no-sandbox','--autoplay-policy=no-user-gesture-required']});
  const p=await b.newPage({viewport:{width:1600,height:900}});
+ let avatarSchema=1,avatarRevision=null,avatarImage=null,avatarReads=0,avatarSerial=0;
  let role=7,recordSchema=7,serverVersion='1.2.9',authenticated=false,submitted,failCreate=false,failed=[],errors=[],requests=[];
  const base={subject_type:'player',player_nick:'Тест',discord:'demo',steamid:'76561198000000000',paid_from:'2000-01-01',paid_to:'2099-01-01',note:'',amount:'100',discount_percent:'0',payable:'100'};
  let records=[
@@ -31,7 +32,14 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
     if(!authenticated)return r.fulfill({status:401,json:{error:'Войдите'}});
     const categories=[{id:'cars',name:'Машины'},{id:'houses',name:'Дома'},...(role>=6?[{id:'sets',name:'Донат-сеты'},{id:'weapons',name:'Оружие'},{id:'cases',name:'Защитные кейсы'}]:[]),{id:'factions',name:'Группировки'}],alerts={};
     for(const c of categories){const rs=records.filter(x=>x.category===c.id);let subcategories={},warning_subcategories={};for(const x of rs){const key=c.id==='factions'?'all':c.id==='cars'&&x.is_temporary?'temporary':c.id==='houses'?(x.house_type||'unassigned'):c.id==='cases'?(x.case_type||'unassigned'):x.subject_type;if(x.paid_to<'2026-12-30')subcategories[key]=(subcategories[key]||0)+1;else if(x.paid_to<='2026-12-31')warning_subcategories[key]=(warning_subcategories[key]||0)+1}alerts[c.id]={overdue:rs.filter(x=>x.paid_to<'2026-12-30').length,warning:rs.filter(x=>x.paid_to>='2026-12-30'&&x.paid_to<='2026-12-31').length,warning_subcategories,unassigned:rs.filter(x=>(c.id==='houses'&&!x.house_type)||(c.id==='cases'&&!x.case_type)).length,subcategories}}
-    response={user:{id:1,nickname:'Север',role,role_name:roles[role]},financial:role>=3,senior:role>=6,manage_users:role>=7,record_schema:recordSchema,today:'2026-12-30',tomorrow:'2026-12-31',alerts,categories,roles};
+    response={user:{id:1,nickname:'Север',role,role_name:roles[role]},financial:role>=3,senior:role>=6,manage_users:role>=7,record_schema:recordSchema,avatar_schema:avatarSchema,avatar_revision:avatarRevision,today:'2026-12-30',tomorrow:'2026-12-31',alerts,categories,roles};
+   }
+   else if(api==='/api/avatar'){
+    if(!authenticated)return r.fulfill({status:401,json:{error:'Войдите'}});
+    if(method==='POST'){avatarImage=r.request().postDataJSON().image;assert(avatarImage.startsWith('iVBORw0KGgo'),'PNG normalized');avatarRevision=(++avatarSerial).toString(16).padStart(32,'0');}
+    else if(method==='DELETE'){avatarImage=null;avatarRevision=null;}
+    else avatarReads++;
+    response={avatar_revision:avatarRevision,image:avatarImage};
    }
    else if(api==='/api/records' && method==='POST'){
     submitted=r.request().postDataJSON();if(failCreate)return r.fulfill({status:400,json:{error:'Тестовая ошибка'}});
@@ -83,7 +91,7 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
  await p.screenshot({path:'want121_subalerts.png'});
  await cat('cars');await p.locator('#emptyList').waitFor({state:'visible'});
  assert(await p.locator('#subjectFilters,#houseFilters').count()===0,'Old top filters exist');
- assert((await p.locator('.version').innerText())==='WebTool by Sever · 1.2.11','Footer');
+ assert((await p.locator('.version').innerText())==='WebTool by Sever · 1.2.12','Footer');
  await p.locator('#addBtn').click();assert(await p.locator('#playerChoice').isVisible()&&!await p.locator('#groupChoice').isVisible(),'Player subcategory permits group');assert(await p.locator('#groupChoice input').isDisabled(),'Group selector enabled');
  await p.locator('#recordDialog [data-close=recordDialog]').first().click();
  assert(await p.locator('[data-category=weapons] .nav-alert:not(.nav-warning)').isVisible(),'Overdue alert absent on other category');
@@ -201,8 +209,40 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
  await p.locator('#userForm button[type=submit]').click();await p.locator('#userDialog').waitFor({state:'hidden'});
  await p.waitForFunction(()=>![...document.querySelectorAll('#usersBody .status.pending')].length);
  serverVersion='1.2.10';await p.reload();await p.locator('#workspace').waitFor({state:'visible'});serverVersion='1.2.11';await p.reload();await p.locator('#workspace').waitFor({state:'visible'});
+ // Account profile: select, preview, confirm, reload, replace and remove, without password.
+ await p.locator('#accountBtn').click();await p.locator('#avatarEditor').waitFor({state:'visible'});
+ const makeImage=async color=>Buffer.from(await p.evaluate(color=>{const c=document.createElement('canvas');c.width=480;c.height=300;const ctx=c.getContext('2d');ctx.fillStyle=color;ctx.fillRect(0,0,c.width,c.height);ctx.fillStyle='#182127';ctx.fillRect(120,50,100,150);return c.toDataURL('image/png').split(',')[1]},color),'base64');
+ await p.locator('#avatarInput').setInputFiles({name:'invalid.png',mimeType:'image/png',buffer:Buffer.from('bad')});
+ await p.waitForFunction(()=>document.querySelector('#avatarMsg').textContent.includes('Не удалось открыть'));
+ const pic=await makeImage('#5d826c');
+ await p.locator('#avatarInput').setInputFiles({name:'profile.png',mimeType:'image/png',buffer:pic});
+ await p.locator('#saveAvatar').waitFor({state:'visible'});await p.locator('#avatarPreview img').evaluate(x=>x.decode());
+ assert(await p.locator('#avatar img').count()===0,'Preview modified sidebar before save');
+ assert(await p.locator('#avatarPreview img').evaluate(x=>x.naturalWidth===256&&x.naturalHeight===256),'Avatar not square');
+ await p.locator('#saveAvatar').click();await p.locator('#avatar img').evaluate(x=>x.decode());
+ assert(avatarRevision!==null&&await p.locator('#avatarMsg').innerText()==='Аватарка сохранена.','Avatar save');
+ await p.screenshot({path:'want121_avatar.png'});
+ const firstAvatar=avatarImage;
+ await p.locator('#accountDialog [data-close=accountDialog]').first().click();await p.reload();
+ await p.locator('#avatar img').evaluate(x=>x.decode());assert(avatarReads>0,'Avatar not loaded from server');
+ assert((await p.locator('#avatar img').getAttribute('src')).endsWith(firstAvatar),'Saved avatar mismatch');
+ await p.locator('#accountBtn').click();
+ await p.locator('#avatarInput').setInputFiles({name:'replacement.png',mimeType:'image/png',buffer:await makeImage('#a56444')});
+ await p.locator('#saveAvatar').waitFor({state:'visible'});await p.locator('#saveAvatar').click();
+ await p.waitForFunction(old=>!document.querySelector('#avatar img').src.endsWith(old),firstAvatar);
+ assert(avatarImage!==firstAvatar,'Avatar replacement');
+ await p.locator('#removeAvatar').click();await p.waitForFunction(()=>!document.querySelector('#avatar img'));
+ assert(avatarImage===null&&await p.locator('#avatar').innerText()==='С','Avatar removal fallback');
+ await p.locator('#accountDialog [data-close=accountDialog]').first().click();await p.reload();
+ await p.locator('#workspace').waitFor({state:'visible'});assert(await p.locator('#avatar img').count()===0,'Avatar deleted after reload');
+ avatarSchema=0;await p.reload();await p.locator('#workspace').waitFor({state:'visible'});await p.locator('#accountBtn').click();
+ assert(!await p.locator('#avatarEditor').isVisible(),'Old server must not expose unsupported avatar API');
+ await p.locator('#accountDialog [data-close=accountDialog]').first().click();
+ avatarSchema=1;serverVersion='1.2.12';role=0;await p.reload();await p.locator('#workspace').waitFor({state:'visible'});await p.locator('#accountBtn').click();
+ assert(await p.locator('#avatarEditor').isVisible(),'All roles may set avatar');
+ await p.locator('#accountDialog [data-close=accountDialog]').first().click();
  role=0;recordSchema=3;await p.reload();await p.waitForFunction(()=>document.querySelector('#listMsg').textContent.includes('1.2.9'));assert(await p.locator('#addBtn').isDisabled(),'Old schema writes allowed');
  assert(!errors.length&&!failed.length,JSON.stringify({errors,failed}));
- console.log('PASS: navigation accordion, no group identity columns, house/case filters, overdue icon clears, sound after committed creation only, permissions, legacy API, custom lot action icons and flat access registry with working edit/approval.');
+ console.log('PASS: navigation accordion, no group identity columns, house/case filters, overdue icon clears, sound after committed creation only, permissions, legacy API, custom lot action icons, flat access registry with working edit/approval, avatar upload/replace/reload/delete, old API and all-role support.');
  await b.close();
 })().catch(e=>{console.error(e);process.exit(1)});
