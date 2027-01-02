@@ -149,3 +149,28 @@
 .user-identity-text strong { display:block;overflow-wrap:anywhere;line-height:1.35 }
 .user-identity .status-line { display:block;margin-top:3px }
 .user-avatar { width:34px;height:34px;border-radius:7px;font-size:13px }
+
+/* WANT 1.3.0 — срок, заморозка, несколько ролей и громкость */
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.sound-control{position:relative;display:flex;align-items:center;gap:12px}
+.sound-control .connection{gap:0;cursor:default}
+.sound-btn{display:grid;place-items:center;width:37px;height:37px;padding:3px;border:1px solid transparent;border-radius:6px;background:transparent}
+.sound-btn:hover,.sound-btn[aria-expanded=true]{background:var(--raised);border-color:var(--line-light)}
+.sound-btn img{mix-blend-mode:lighten;object-fit:contain;display:block;width:29px;height:29px}
+.sound-btn.muted-sound img{opacity:.42}
+.sound-panel{position:absolute;right:0;top:44px;z-index:20;width:270px;padding:15px;display:grid;gap:12px;background:#22262a;border:1px solid var(--line-light);border-radius:8px;box-shadow:0 12px 30px #0008}
+.sound-panel-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px}
+.sound-panel output{font-variant-numeric:tabular-nums;color:var(--accent)}
+.sound-panel input[type=range]{width:100%;margin:0;accent-color:var(--accent);padding:0;height:20px}
+.role-list{display:flex;gap:5px;flex-wrap:wrap;align-items:center;max-width:100%}
+#userRole .role-list{display:flex;gap:3px;max-height:74px;overflow:auto}
+.role-picker{border:1px solid var(--line);border-radius:6px;padding:10px;min-width:0;margin:0}
+#roleChoices{max-height:260px;overflow:auto;display:grid;gap:5px}
+.role-option{display:flex!important;flex-direction:row!important;align-items:center;gap:9px;padding:4px;cursor:pointer}
+.role-option input[type=checkbox]{width:15px;height:15px;margin:0;accent-color:var(--accent)}
+#roleForm input[type=color]{height:38px;padding:4px;cursor:pointer}
+#recordBody tr.record-frozen{background:#12333b}
+#recordBody tr.record-frozen:hover{background:#18444e}
+#recordBody tr.record-frozen td:first-child{box-shadow:inset 3px 0 #00d9f5}
+#recordBody tr.record-frozen .paid-end{color:#00d9f5}
+#freezeHint{color:#00d9f5}

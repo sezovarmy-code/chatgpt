@@ -15,13 +15,27 @@ namespace Noosfera.Want;
 // A per-Windows-user, limited reminder agent. It never stores the login password or session.
 internal static class BackgroundReminders
 {
-    const string Version = "1.2.16";
+    const string Version = "1.3.0";
     const string Origin = "https://want-tools.site";
     const string RunName = "NoosferaWANTReminders";
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     static readonly byte[] Entropy = Encoding.UTF8.GetBytes("Noosfera.WANT.Reminders.v1");
     static readonly Regex TokenPattern = new("^[0-9a-f]{64}$", RegexOptions.CultureInvariant);
     static string Root => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Noosfera", "WANT", "Background");
+    static string VolumeFile => Path.Combine(Root, "volume.txt");
+    internal static int GetVolume()
+    {
+        try { return int.TryParse(File.ReadAllText(VolumeFile),out int value)?Math.Clamp(value,0,100):100; }
+        catch { return 100; }
+    }
+    internal static void SetVolume(int value)
+    {
+        if(value<0||value>100)throw new ArgumentException("Громкость должна быть от 0 до 100.");
+        Directory.CreateDirectory(Root);
+        string temporary=VolumeFile+"."+Guid.NewGuid().ToString("N");
+        try { File.WriteAllText(temporary,value.ToString(System.Globalization.CultureInfo.InvariantCulture));File.Move(temporary,VolumeFile,true); }
+        finally { if(File.Exists(temporary))File.Delete(temporary); }
+    }
     static string TokenFile => Path.Combine(Root, "token.bin");
     static string DisabledFile => Path.Combine(Root, "disabled");
     static string LauncherFile => Path.Combine(Root, "launcher.txt");
@@ -93,6 +107,7 @@ internal static class BackgroundReminders
     {
         var req = new HttpRequestMessage(HttpMethod.Post, Origin+"/api.php?route="+Uri.EscapeDataString("/api/reminders/"+action));
         req.Headers.TryAddWithoutValidation("X-WANT-Request", "1");
+        req.Headers.TryAddWithoutValidation("X-WANT-Client", Version);
         req.Headers.TryAddWithoutValidation("Origin", Origin);
         req.Headers.TryAddWithoutValidation("Accept", "application/json");
         if (token != null) req.Headers.TryAddWithoutValidation("X-WANT-Notification-Token", token);
@@ -182,6 +197,15 @@ internal static class BackgroundReminders
             tray.Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath)??SystemIcons.Application;
             menu.Items.Add("Открыть WANT",null,(_,_)=>OpenMain());
             menu.Items.Add("Остановить уведомления",null,(_,_)=>Disable());
+            var soundMenu=new ToolStripMenuItem("Громкость");
+            foreach(int value in new[]{0,25,50,75,100})
+            {
+                var item=new ToolStripMenuItem(value==0?"Без звука":value+"%"){Tag=value};
+                item.Click+=(_,_)=>{try{SetVolume(value);}catch{}};
+                soundMenu.DropDownItems.Add(item);
+            }
+            soundMenu.DropDownOpening+=(_,_)=>{foreach(ToolStripMenuItem item in soundMenu.DropDownItems)item.Checked=(int)item.Tag! == GetVolume();};
+            menu.Items.Add(soundMenu);
             tray.ContextMenuStrip=menu;tray.DoubleClick+=(_,_)=>OpenMain();tray.BalloonTipClicked+=(_,_)=>OpenMain();
             timer.Tick+=async (_,_)=>{timer.Interval=60000;await Check();};timer.Start();
         }
@@ -225,6 +249,7 @@ internal static class BackgroundReminders
     {
         foreach(string name in new[]{overdue?"overdue-alert.mp3":"",warning?"warning-alert.mp3":""}.Where(x=>x!=""))
         {
+            if(GetVolume()==0||File.Exists(DisabledFile))return;
             string alias="want_"+Guid.NewGuid().ToString("N"),dest=Path.Combine(Root,Version,name);
             try
             {
@@ -235,7 +260,17 @@ internal static class BackgroundReminders
                     if(stream==null)continue;using var file=File.Create(dest);stream.CopyTo(file);
                 }
                 if(mciSendString("open \""+dest+"\" type mpegvideo alias "+alias,null,0,IntPtr.Zero)!=0)continue;
-                mciSendString("play "+alias+" wait",null,0,IntPtr.Zero);
+                int volume=GetVolume();
+                if(volume==0)continue;
+                if(mciSendString("setaudio "+alias+" volume to "+(volume*10),null,0,IntPtr.Zero)!=0&&volume!=100)continue;
+                if(mciSendString("play "+alias,null,0,IntPtr.Zero)!=0)continue;
+                var mode=new StringBuilder(32);
+                for(int i=0;i<600;i++){
+                    if(File.Exists(DisabledFile)||ReadToken()==null||!IsCurrentVersion())break;
+                    int current=GetVolume();if(current!=volume){volume=current;if(mciSendString("setaudio "+alias+" volume to "+(volume*10),null,0,IntPtr.Zero)!=0&&volume!=100)break;}
+                    mode.Clear();if(mciSendString("status "+alias+" mode",mode,mode.Capacity,IntPtr.Zero)!=0||mode.ToString()!="playing")break;
+                    Thread.Sleep(100);
+                }
             }
             catch{}finally{mciSendString("close "+alias,null,0,IntPtr.Zero);}
         }

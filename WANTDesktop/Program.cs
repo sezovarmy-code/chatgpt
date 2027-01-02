@@ -36,6 +36,7 @@ internal static class Program
                     throw new InvalidOperationException("House API query mismatch");
                 if (MainWindow.ApiAddress("/api/users/42/avatar") != "api.php?route=%2Fapi%2Fusers%2F42%2Favatar")
                     throw new InvalidOperationException("Managed avatar route rejected.");
+                if (MainWindow.ApiAddress("/api/roles") != "api.php?route=%2Fapi%2Froles") throw new InvalidOperationException("Role API rejected.");
                 try { MainWindow.ApiAddress("https://example.com/"); throw new InvalidOperationException("Bad URL accepted"); }
                 catch (ArgumentException) { }
                 Environment.ExitCode = 0;
@@ -76,11 +77,11 @@ internal static class Program
 internal sealed class MainWindow : Form
 {
     const string Origin = "https://want-tools.site";
-    const string LocalOrigin = "https://want-1216.internal";
-    static readonly Regex Route = new(@"^/api/(?:me|health|login|register|logout|password|avatar|audit|users(?:/[1-9][0-9]{0,17}(?:/avatar)?)?|records(?:/[1-9][0-9]{0,17}(?:/receipt)?)?)$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    const string LocalOrigin = "https://want-1300.internal";
+    static readonly Regex Route = new(@"^/api/(?:me|health|login|register|logout|password|avatar|audit|roles|users(?:/[1-9][0-9]{0,17}(?:/avatar)?)?|records(?:/[1-9][0-9]{0,17}(?:/receipt)?)?)$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
     // The resource manifest is the single source of truth for the local UI.
     const string AssetPrefix = "WANT.Assets.assets-121.";
-    static readonly string[] RequiredAssets = { "index.html", "assets-121/app.css", "assets-121/app.js", "assets-121/custom-settings.webp" };
+    static readonly string[] RequiredAssets = { "index.html", "assets-121/app.css", "assets-121/app.js", "assets-121/custom-settings.webp", "assets-121/custom-sound.webp" };
     static string[] EmbeddedAssetPaths()
     {
         var names = Assembly.GetExecutingAssembly().GetManifestResourceNames();
@@ -111,7 +112,7 @@ internal sealed class MainWindow : Form
     {
         SessionStore.Restore(cookies);
         http = new HttpClient(ServerCertificateTrust.CreateHandler(cookies)){BaseAddress=new Uri(Origin+"/"),Timeout=TimeSpan.FromSeconds(55),MaxResponseContentBufferSize=20*1024*1024};
-        Text = "WANT 1.2.16 — Noosfera Tool";
+        Text = "WANT 1.3.0 — Noosfera Tool";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(920, 640);
         Size = new Size(1450, 900);
@@ -185,7 +186,7 @@ internal sealed class MainWindow : Form
         {
             ValidateEmbeddedAssets();
             string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Noosfera", "WANT");
-            string ui = Path.Combine(root, "ui-1.2.16");
+            string ui = Path.Combine(root, "ui-1.3.0");
             ExtractEmbeddedAssets(ui);
             var runtime = await CoreWebView2Environment.CreateAsync(null, Path.Combine(root, "WebView2"), new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required"));
             if (closed) return;
@@ -198,7 +199,7 @@ internal sealed class MainWindow : Form
             web.Settings.IsStatusBarEnabled = false;
             web.Settings.AreBrowserAcceleratorKeysEnabled = false;
             web.Settings.IsWebMessageEnabled = true;
-            web.SetVirtualHostNameToFolderMapping("want-1216.internal", ui, CoreWebView2HostResourceAccessKind.DenyCors);
+            web.SetVirtualHostNameToFolderMapping("want-1300.internal", ui, CoreWebView2HostResourceAccessKind.DenyCors);
             web.NavigationStarting += (_, e) =>
             {
                 if (!AllowedLocal(e.Uri)) e.Cancel = true;
@@ -226,7 +227,7 @@ internal sealed class MainWindow : Form
     static bool AllowedLocal(string value)
     {
         return Uri.TryCreate(value, UriKind.Absolute, out var u) &&
-               u.Scheme == "https" && u.Host == "want-1216.internal" && u.IsDefaultPort && u.UserInfo.Length == 0 &&
+               u.Scheme == "https" && u.Host == "want-1300.internal" && u.IsDefaultPort && u.UserInfo.Length == 0 &&
                u.AbsolutePath == "/index.html" && u.Query.Length == 0;
     }
 
@@ -277,6 +278,7 @@ internal sealed class MainWindow : Form
                 string address = ApiAddress(path);
                 using var message = new HttpRequestMessage(new HttpMethod(method), address);
                 message.Headers.TryAddWithoutValidation("X-WANT-Request", "1");
+                message.Headers.TryAddWithoutValidation("X-WANT-Client", "1.3.0");
                 message.Headers.TryAddWithoutValidation("Origin", Origin);
                 message.Headers.TryAddWithoutValidation("Accept", "application/json");
                 if (req.TryGetProperty("body", out var body) && body.ValueKind != JsonValueKind.Null)
@@ -303,6 +305,13 @@ internal sealed class MainWindow : Form
                     Reply(new { id, error = "HTTP " + (int)result.StatusCode + ": API вернул не JSON. Проверьте PHP, корень сайта и наличие полного комплекта WANT.", status = (int)result.StatusCode });
                 }
             }
+            else if (type == "volume")
+            {
+                string action = req.GetProperty("action").GetString() ?? "";
+                if(action=="set") BackgroundReminders.SetVolume(req.GetProperty("volume").GetInt32());
+                else if(action!="get") throw new ArgumentException("Недопустимое действие.");
+                Reply(new { id, volume=BackgroundReminders.GetVolume() });
+            }
             else if (type == "background")
             {
                 string action = req.GetProperty("action").GetString() ?? "";
@@ -324,6 +333,7 @@ internal sealed class MainWindow : Form
                 {
                     using var message = new HttpRequestMessage(HttpMethod.Get, ApiAddress($"/api/records/{record}/receipt"));
                     message.Headers.TryAddWithoutValidation("X-WANT-Request", "1");
+                message.Headers.TryAddWithoutValidation("X-WANT-Client", "1.3.0");
                     using var result = await http.SendAsync(message);
                     if (!result.IsSuccessStatusCode)
                     {

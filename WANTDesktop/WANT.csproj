@@ -9,9 +9,9 @@
     <RootNamespace>Noosfera.Want</RootNamespace>
     <ApplicationIcon>WANT.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.2.16</Version>
-    <FileVersion>1.2.16.0</FileVersion>
-    <AssemblyVersion>1.2.16.0</AssemblyVersion>
+    <Version>1.3.0</Version>
+    <FileVersion>1.3.0.0</FileVersion>
+    <AssemblyVersion>1.3.0.0</AssemblyVersion>
     <Company>Noosfera</Company>
     <Product>WANT — Noosfera Tool</Product>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
